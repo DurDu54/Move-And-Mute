@@ -4,7 +4,10 @@ export default defineNuxtConfig({
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'https://www.moveandmute.com',
       apiBase: process.env.NUXT_PUBLIC_API_BASE || 'http://127.0.0.1:5228',
-      googleAnalyticsEnabled: false,
+      // Production is opt-in enabled by default; local dev stays disabled.
+      // The browser reads the current server setting instead of a prerendered
+      // copy, so NUXT_PUBLIC_GOOGLE_ANALYTICS_ENABLED=false remains effective.
+      googleAnalyticsEnabled: process.env.NODE_ENV === 'production',
       googleAnalyticsId: 'G-LF1Z8C7SLC',
     },
   },

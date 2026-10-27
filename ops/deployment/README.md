@@ -52,6 +52,18 @@ The PostgreSQL database is not publicly exposed. Keep it on the Türkiye VDS, li
 
 Google Analytics uses `vue-gtag` only after an explicit browser opt-in and tracks public-page and room visits. Room paths are sent as generic `/:roomCode` templates; room codes, names, and messages are never sent. Room URLs remain `noindex`. `MOVEANDMUTE_GOOGLE_ANALYTICS_ENABLED` defaults to `true`, following the user's direction. GA data may be processed outside Türkiye. Disable GA4 Enhanced Measurement and browser-history page tracking in the Google property to prevent duplicate or unsanitized page views. Explicit opt-in is still required before the browser loads the Google script.
 
+The production image also defaults Analytics to enabled. The client fetches only the public enable flag and measurement ID from `/analytics-config` with no cookies and no caching. This frontend settings endpoint belongs to Nuxt (not the `/api/` .NET proxy). It prevents prerendered page HTML from retaining an outdated enable flag; a runtime `NUXT_PUBLIC_GOOGLE_ANALYTICS_ENABLED=false` still disables collection and the consent controls on the next page load. If this configuration request fails, Analytics remains disabled for that visit and the game still mounts normally.
+
+After publishing the fixed web image, synchronize the server's Compose file with `ops/compose.production.yaml`, then pull and recreate `web`; `docker compose restart` alone does not reload image/environment settings. On the server, from `/opt/moveandmute`:
+
+```sh
+docker compose -f compose.production.yaml pull web
+MOVEANDMUTE_GOOGLE_ANALYTICS_ENABLED=true docker compose -f compose.production.yaml up -d --no-deps --force-recreate web
+curl -fsS https://www.moveandmute.com/analytics-config
+```
+
+The last command should return `{"enabled":true,"measurementId":"G-LF1Z8C7SLC"}`. Then open a clean browser session, choose “Allow analytics”, and verify the tag with Tag Assistant / GA4 Realtime. A generic Google installation scan that does not interact with the consent controls can still report no tag before permission; no Google script is loaded in that state. `npm run check:analytics` checks runtime overrides plus consent and sanitized page-view behavior locally without sending events to Google.
+
 This is the new v2 application configuration. The live v1 `PartyGame` service remains a separate server configuration; these files do not retroactively create PostgreSQL IP logs on that server. Current live coverage starts only after the v2 migration/deployment and verified Cloudflare-to-Nginx-to-API forwarding are in place.
 
 After updating DNS and Nginx, run `nginx -t` and reload Nginx. Keep ports `3000`, `5228`, `5432`, and SSH private to the server; public web traffic should enter through `80/443`. If production voice is enabled later, configure coturn separately and open only its selected listener and relay ports.

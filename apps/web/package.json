@@ -11,6 +11,7 @@
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "check:social": "node scripts/check-social-preview.mjs",
+    "check:analytics": "node scripts/check-analytics.mjs",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {

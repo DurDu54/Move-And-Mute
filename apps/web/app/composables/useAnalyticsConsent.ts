@@ -1,14 +1,38 @@
 type AnalyticsChoice = 'unknown' | 'granted' | 'denied'
+type AnalyticsSettings = { enabled: boolean, measurementId: string }
 
 const storageKey = 'moveandmute_analytics_consent_v1'
 const noticeVersion = '2026-10-27'
 
 export function useAnalyticsConsent() {
-  const runtimeConfig = useRuntimeConfig()
-  const enabled = computed(() => runtimeConfig.public.googleAnalyticsEnabled === true
-    || runtimeConfig.public.googleAnalyticsEnabled === 'true')
+  // Public pages are prerendered; their serialized runtime config can be older
+  // than the running container's environment. Fail closed until it is fetched.
+  const settings = useState<AnalyticsSettings>('analytics-runtime-settings', () => ({ enabled: false, measurementId: '' }))
+  const settingsLoaded = useState('analytics-runtime-settings-loaded', () => false)
+  const enabled = computed(() => settings.value.enabled)
+  const measurementId = computed(() => settings.value.measurementId)
   const choice = useState<AnalyticsChoice>('analytics-consent-choice', () => 'unknown')
   const loaded = useState('analytics-consent-loaded', () => false)
+
+  async function loadRuntimeSettings() {
+    if (!import.meta.client || settingsLoaded.value) return
+    try {
+      const result = await $fetch<AnalyticsSettings>('/analytics-config', {
+        credentials: 'omit',
+        cache: 'no-store',
+        retry: 0,
+        timeout: 5000,
+      })
+      settings.value = {
+        enabled: result.enabled === true && /^G-[A-Z0-9]+$/i.test(result.measurementId),
+        measurementId: result.measurementId,
+      }
+    } catch {
+      settings.value = { enabled: false, measurementId: '' }
+    } finally {
+      settingsLoaded.value = true
+    }
+  }
 
   function loadSavedChoice() {
     if (!import.meta.client || loaded.value) return
@@ -40,5 +64,5 @@ export function useAnalyticsConsent() {
     }
   }
 
-  return { enabled, choice, loaded, loadSavedChoice, setChoice }
+  return { enabled, measurementId, choice, loaded, loadRuntimeSettings, loadSavedChoice, setChoice }
 }

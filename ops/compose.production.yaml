@@ -63,7 +63,7 @@ services:
     restart: unless-stopped
     environment:
       NUXT_PUBLIC_API_BASE: https://www.moveandmute.com
-      NUXT_PUBLIC_GOOGLE_ANALYTICS_ENABLED: ${MOVEANDMUTE_GOOGLE_ANALYTICS_ENABLED:-true}
+      NUXT_PUBLIC_GOOGLE_ANALYTICS_ENABLED: "${MOVEANDMUTE_GOOGLE_ANALYTICS_ENABLED:-true}"
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: 3000
     ports:
