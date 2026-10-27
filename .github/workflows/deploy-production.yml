@@ -57,6 +57,8 @@ jobs:
         with:
           context: apps/web
           file: apps/web/Dockerfile
+          build-args: |
+            NUXT_PUBLIC_API_BASE=https://www.moveandmute.com
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/moveandmute-web:${{ github.sha }}
