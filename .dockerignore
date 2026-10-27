@@ -1,0 +1,16 @@
+.git
+.github
+.codex
+.env
+.env.*
+!.env.example
+**/node_modules
+**/.nuxt
+**/.output
+**/bin
+**/obj
+apps
+contracts
+docs
+ops
+src

@@ -1,0 +1,6 @@
+@MoveAndMute.Api_HostAddress = http://localhost:5228
+
+GET {{MoveAndMute.Api_HostAddress}}/health/live
+Accept: application/json
+
+###

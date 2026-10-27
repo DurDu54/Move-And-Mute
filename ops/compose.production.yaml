@@ -1,0 +1,76 @@
+name: moveandmute
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: moveandmute
+      POSTGRES_USER: moveandmute
+      POSTGRES_PASSWORD: ${MOVEANDMUTE_DB_PASSWORD:?Set MOVEANDMUTE_DB_PASSWORD in the server .env file}
+    volumes:
+      - moveandmute-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moveandmute -d moveandmute"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    image: ghcr.io/durdu54/moveandmute-migrator:${IMAGE_TAG:-latest}
+    restart: "no"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__MoveAndMute: Host=postgres;Port=5432;Database=moveandmute;Username=moveandmute;Password=${MOVEANDMUTE_DB_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--connection", "Host=postgres;Port=5432;Database=moveandmute;Username=moveandmute;Password=${MOVEANDMUTE_DB_PASSWORD}"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api:
+    image: ghcr.io/durdu54/moveandmute-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__MoveAndMute: Host=postgres;Port=5432;Database=moveandmute;Username=moveandmute;Password=${MOVEANDMUTE_DB_PASSWORD}
+      Cors__AllowedOrigins__0: https://www.moveandmute.com
+    ports:
+      - "127.0.0.1:5228:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  web:
+    image: ghcr.io/durdu54/moveandmute-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      NUXT_PUBLIC_API_BASE: https://www.moveandmute.com
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: 3000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  moveandmute-postgres-data:

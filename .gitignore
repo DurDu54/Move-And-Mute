@@ -1,0 +1,27 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# Node / Nuxt
+**/node_modules/
+**/.nuxt/
+**/.output/
+**/.nitro/
+**/dist/
+npm-debug.log*
+
+# Local secrets and environment settings
+.env
+.env.*
+!.env.example
+**/secrets.json
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+/Move And Mute/
+/MoveAndMute/
