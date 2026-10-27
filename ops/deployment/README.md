@@ -23,7 +23,7 @@ Add these Actions secrets to the repository:
 | `DEPLOY_SSH_KEY` | Private key whose public key is authorized for `deploy` on the VDS |
 | `DEPLOY_KNOWN_HOSTS` | Verified SSH host-key line for the VDS |
 
-Also add the Actions repository variable `MOVEANDMUTE_DATA_RESIDENCY_CONFIRMED=true` only after the Türkiye VDS, Cloudflare route/settings, database, upload target, logs, backups and any active TURN provider have been verified and documented. The deploy job stays skipped until this release gate is true; do not set it just to enable a deployment.
+Also add the Actions repository variable `MOVEANDMUTE_DATA_RESIDENCY_CONFIRMED=true` only after the Türkiye VDS, database, upload target, application logs, backups and any active TURN provider have been verified and documented. The user has explicitly accepted Cloudflare traffic metadata as an exception that may be processed/stored outside Türkiye, and reports that Regional Services is configured; do not describe Cloudflare traffic metadata as Türkiye-only. The deploy job stays skipped until this release gate is true; do not set it just to enable a deployment.
 
 GitHub Actions uses the repository-scoped `GITHUB_TOKEN` to publish the three images. The deploy job runs after pushes to `main` and can also be started manually on `main`. It sets the image tag to the full commit SHA, then runs `docker compose pull`, starts PostgreSQL, applies migrations, and updates the API and web containers. It does not copy application source to the server.
 
@@ -64,4 +64,4 @@ Back up PostgreSQL before the first production migration and schedule encrypted 
 
 ## Türkiye data-residency release check
 
-Before production launch, document and verify the actual country for the VDS, PostgreSQL volume, uploaded files, backups, application/security logs, Cloudflare, DNS and any future TURN service. Confirm each provider's contractual storage terms, subprocessors, support access, and restore path. Google Analytics is a user-approved exception and may process data outside Türkiye; disclose that flow and obtain the required contract/legal mechanism. Do not claim that all user-related metadata stays in Türkiye while Google Analytics is active.
+Before production launch, document and verify the actual country for the VDS, PostgreSQL volume, uploaded files, backups, application/security logs, DNS and any future TURN service. Confirm each provider's contractual storage terms, subprocessors, support access, and restore path. Cloudflare traffic metadata and Google Analytics are user-approved exceptions and may be processed/stored outside Türkiye; disclose those flows and obtain any required legal mechanisms. Do not claim that all user-related metadata stays in Türkiye.
