@@ -16,6 +16,27 @@ services:
       timeout: 3s
       retries: 12
 
+  api:
+    profiles: ["api"]
+    container_name: moveandmute-api-local
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__MoveAndMute: Host=postgres;Port=5432;Database=moveandmute;Username=moveandmute;Password=${MOVEANDMUTE_DB_PASSWORD:?Set MOVEANDMUTE_DB_PASSWORD in .env}
+      Voice__Turn__Urls__0: turn:127.0.0.1:3478?transport=udp
+      Voice__Turn__Urls__1: turn:127.0.0.1:3478?transport=tcp
+      Voice__Turn__SharedSecret: ${MOVEANDMUTE_TURN_SHARED_SECRET:-moveandmute-local-turn-secret-change-me}
+    ports:
+      - "127.0.0.1:5228:8080"
+    volumes:
+      - moveandmute-puzzle-images-local:/app/uploads/puzzles
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   coturn:
     image: coturn/coturn:4.18.0-r0
     container_name: moveandmute-coturn
@@ -44,6 +65,8 @@ services:
 
 volumes:
   moveandmute-postgres-data:
+  moveandmute-puzzle-images-local:
+    name: moveandmute-puzzle-images-local
 
 networks:
   turn:

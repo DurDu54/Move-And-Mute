@@ -11,3 +11,6 @@ Suggested responsibilities:
 - `app/assets/` — source styles and static assets.
 
 Do not add a second business backend here. Room and puzzle rules remain authoritative in ASP.NET Core. Public/info pages use locale-prefixed URLs; room URLs do not contain a locale segment.
+
+Logo/icon sources, localized mobile-install manifests, installation behavior, and
+verification limits are documented in [brand and installation](../../docs/design/brand-and-installation.md).

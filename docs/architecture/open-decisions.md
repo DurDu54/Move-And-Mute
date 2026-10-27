@@ -18,7 +18,7 @@ The user is the decision maker. Accepted consequential choices are recorded in `
 - First release includes user image uploads, room chat, voice chat, and a report/complaint flow; see `docs/legal/data-inventory.md` for persistence and privacy requirements.
 - Initial interface locales are `tr`, `en`, and `es`.
 - Public page locale routing and root browser-language behavior are selected: `/tr`, `/en`, `/es`; `/` detects a supported browser language and falls back to English. Room invite paths select their UI locale using translated route segments; see `docs/decisions/0006-localized-routing.md`.
-- Privacy and legal data handling is a cross-cutting requirement: follow `docs/legal/data-inventory.md`; persist only purpose-bound, necessary records with explicit lifecycle and access controls. Legal-role-dependent traffic logging must be confirmed before setting fields or retention durations.
+- Privacy and legal data handling is a cross-cutting requirement: follow `docs/legal/data-inventory.md`; persist only purpose-bound, necessary records with explicit lifecycle and access controls. The current 730-day API/SignalR traffic-log schema is provisional until counsel confirms the operator's exact Law 5651 role and required field matrix before production launch.
 - User-approved locale URL behavior: public/information pages use `/tr`, `/en`, and `/es`; live room URLs encode language using a translated path segment (`/room/{code}`, `/oda/{code}`, `/sala/{code}`) without a locale-code segment. The invite URL determines room language.
 - Room lifecycle timing is selected: a lone-member room is recoverable for 1 hour; in a multi-member room, a disconnected member's seat is held for 30 minutes and the owner may remove that member sooner; if the owner leaves, ownership transfers after 5 minutes. See `docs/decisions/0007-room-lifecycle.md`.
 - Keep the service focused and operationally simple.
@@ -40,11 +40,11 @@ Within the .NET host, use these logical layers:
 
 Expected dependency direction: `API -> Core/Application -> Domain`, while `Infrastructure -> Core/Application + Domain`. API wires Infrastructure implementations through dependency injection; domain/application code does not depend on concrete Infrastructure. Use `Application` as the project name if a separate `Core` project would make the term ambiguous. Keep this logical separation lightweight; separate projects should enforce useful boundaries rather than merely create more files.
 
-SEO should be built into initial page structure: semantic server-visible HTML, unique page titles and descriptions, canonical URLs, sitemap/robots metadata, and social sharing metadata. Dynamic room URLs should be treated separately from indexable product pages; decide whether public room pages should be indexed before exposing room names or live state to search engines.
+SEO should be built into initial page structure: semantic server-visible HTML, unique page titles and descriptions, canonical URLs, sitemap/robots metadata, and social sharing metadata. Dynamic room URLs are excluded from indexing with `noindex` metadata and an `X-Robots-Tag` response header; they are not blocked in `robots.txt`, so crawlers can see the exclusion.
 
 For the three initial locales, use `@nuxtjs/i18n`. Its official documentation supports localized routes, lazy-loaded locale messages, and locale-aware SEO metadata such as `<html lang>`, `hreflang`, OpenGraph locale, and canonical links.
 
-The user has selected `/tr`, `/en`, and `/es` public routes, with `/` choosing a supported browser language and falling back to English. Live room invite URLs use `/room/{code}` for English, `/oda/{code}` for Turkish, and `/sala/{code}` for Spanish, so a shared invite sets the room language. Whether room pages should be `noindex` remains open.
+The user has selected `/tr`, `/en`, and `/es` public routes, with `/` choosing a supported browser language and falling back to English. Live room invite URLs use `/room/{code}` for English, `/oda/{code}` for Turkish, and `/sala/{code}` for Spanish, so a shared invite sets the room language. Room pages must be `noindex` per the user's SEO direction.
 
 ## Decisions to make before implementation
 
@@ -57,10 +57,11 @@ The user has selected `/tr`, `/en`, and `/es` public routes, with `/` choosing a
 7. **Puzzle setup rules:** exact piece-count min/max and increments; whether image upload remains capped at 20 MB; supported file formats and resize/crop behavior; defaults for geometry and outlines.
 8. **First-release collaboration features:** image upload, text chat, voice chat, and report/complaint flow are accepted. Public-room discovery and appearance/sound settings remain open.
 9. **Persistence:** PostgreSQL + EF Core and restart recovery are selected. Define schema/migrations and align chat retention with room expiry during implementation.
-10. **Hosting and operations:** application server is planned for Türkiye; hosting provider, deployment process, data-region verification for storage/CDN/TURN/logs/backups, logging, backups, and scaling triggers remain open.
+10. **Hosting and operations:** user requirement: production user data must be stored in Türkiye. Application server is planned there, but hosting provider and deployment process are not yet verified; storage/CDN/proxy/TURN/log/backup and operational access regions must be confirmed before release. Define logging, backups, and scaling triggers.
 11. **Capacity profile:** WebRTC peer-to-peer mesh is selected for voice in rooms capped at 8 people; SignalR relays signaling only. Production TURN deployment/provider and data region, expected proportion of the 1,000 concurrent players using voice, puzzle/chat event rate and reconnect bursts, candidate server CPU/memory/storage/network, and performance objectives remain to be measured or selected.
 12. **Localization:** locale routing and fallback behavior are accepted. Decide the source language for UI copy and review translation quality as pages are written.
-13. **Legal/data operations:** operating legal entity and countries served; whether the operator is a hosting/content provider under Law 5651; exact traffic-record fields/retention; data regions and processors; guest data request verification; room/chat/upload deletion periods; VERBİS and GDPR applicability. See `docs/legal/data-inventory.md`.
+13. **Legal/data operations:** operator will be established in Türkiye and the primary market is Türkiye; the controller's exact legal name/contact and any additional target countries remain open. Confirm the operator's Law 5651 role and final traffic-record field matrix with counsel; the current implementation stores API/SignalR traffic logs in PostgreSQL for 730 days and is not yet applied to live v1. Data regions/processors, guest data request verification, room/chat/upload deletion periods, VERBİS and GDPR applicability remain open. See `docs/legal/data-inventory.md`.
+14. **Analytics:** `vue-gtag` is enabled in the production Compose configuration, but loads only after explicit opt-in. Room views use a redacted route template and remain noindex. Google may process consented data outside Türkiye; see `docs/decisions/0009-seo-analytics.md`, `docs/decisions/0010-turkiye-data-residency.md`, and `docs/legal/data-inventory.md`.
 
 ## Starting recommendation for discussion
 

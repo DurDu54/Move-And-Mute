@@ -28,7 +28,7 @@
       <h1 class="serif-title">{{ t('room.completeTitle') }}</h1>
       <p class="page-description">{{ roomName }} · {{ t('room.completeSummary', { pieces: totalPieces }) }}</p>
       <div class="completion-layout">
-        <div class="completion-art card-muted"><PuzzleArtwork :scene="roomState.imagePreset" :alt="sceneLabel" /><p>{{ sceneLabel }} · {{ geometryLabel }} · {{ totalPieces }} / {{ totalPieces }} {{ t('shared.pieces') }}</p></div>
+        <div class="completion-art card-muted"><PuzzleArtwork :scene="'forest'" :image-src="puzzleImageSource" :alt="sceneLabel" /><p>{{ sceneLabel }} · {{ geometryLabel }} · {{ totalPieces }} / {{ totalPieces }} {{ t('shared.pieces') }}</p></div>
         <aside class="card completion-card"><h2>{{ t('room.completeTogether') }}</h2><div class="completion-progress"><span>{{ totalPieces }} / {{ totalPieces }} {{ t('shared.pieces') }}</span><strong>%100</strong></div><div class="progress-track"><span style="width:100%" /></div><RoomPlayerList :players="players" :t="t" /><p class="muted">{{ t('room.completeRoomOpen') }}</p><button class="btn btn-block" @click="dismissedComplete = true">◉　{{ t('room.backToRoom') }}</button><button v-if="canManageRoom" class="btn btn-primary btn-block" :disabled="connectionState !== 'current'" @click="startNextPuzzle">↻　{{ t('room.startNextPuzzle') }}</button><button class="btn btn-block" @click="navigateTo(localePath('create-room'))">＋　{{ t('room.newRoom') }}</button></aside>
       </div>
     </main>
@@ -45,7 +45,7 @@
           <div class="board-card card-muted">
             <div class="board-toolbar"><span>▦　{{ roomState.showPlacementGuides ? t('room.guidesOpen') : t('room.guidesOff') }}</span><div class="board-toolbar-actions"><button v-if="canManageRoom" type="button" @click="openRules">⚙　{{ t('room.gameRules') }}</button><button v-if="canManageRoom" type="button" @click="togglePieceTray">{{ roomState.isPieceTrayOpen ? t('room.hideTray') : t('room.showTray') }}</button><button class="view-reference-button" type="button" @click="showReference = !showReference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>{{ showReference ? t('room.hideReference') : t('room.viewReference') }}</span></button><button class="expand-button" type="button" :aria-label="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" :title="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div>
             <div class="board-frame" ref="boardFrame">
-              <PuzzleBoardCanvas :snapshot="puzzleState" :scene="roomState.imagePreset" :guides="roomState.showPlacementGuides" :show-reference="showReference" :tray-open="roomState.isPieceTrayOpen" :zoom="zoom" :remote-drags="remoteDrags" :begin-drag="beginPieceDrag" :update-drag="updatePieceDrag" :end-drag="endPieceDrag" :alt="t('room.puzzleBoardAlt')" :reference-alt="t('room.referenceImage')" :close-reference-label="t('shared.close')" @close-reference="showReference = false" @error="connectionError = $event" />
+              <PuzzleBoardCanvas :snapshot="puzzleState" :scene="puzzleImageSource" :guides="roomState.showPlacementGuides" :show-reference="showReference" :tray-open="roomState.isPieceTrayOpen" :zoom="zoom" :remote-drags="remoteDrags" :begin-drag="beginPieceDrag" :update-drag="updatePieceDrag" :end-drag="endPieceDrag" :alt="t('room.puzzleBoardAlt')" :reference-alt="t('room.referenceImage')" :image-load-error-label="t('room.imageLoadError')" :retry-image-label="t('room.retryImage')" :close-reference-label="t('shared.close')" @close-reference="showReference = false" @error="connectionError = $event" />
               <button v-if="isFullscreen" class="fullscreen-exit" type="button" :aria-label="t('room.exitFullscreen')" :title="t('room.exitFullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
             <div class="board-footer"><div class="zoom-control"><button type="button" :aria-label="t('room.zoomOut')" :disabled="zoom <= (roomState.isPieceTrayOpen ? 100 : 60)" @click="zoom = Math.max(roomState.isPieceTrayOpen ? 100 : 60, zoom - 10)">−</button><span class="zoom-value">%{{ zoom }}</span><button type="button" :aria-label="t('room.zoomIn')" :disabled="zoom >= 160" @click="zoom = Math.min(160, zoom + 10)">＋</button><button class="fullscreen-control" type="button" :aria-label="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" :title="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div>
@@ -141,17 +141,30 @@
 
       <section v-else-if="activePanel === 'rules'" class="room-drawer rules-drawer" role="dialog" :aria-label="t('room.gameRules')" aria-modal="true">
         <div class="drawer-grabber"/><div class="drawer-header"><div><h2>{{ t('room.gameRules') }}</h2><p class="muted">{{ t('room.nextPuzzleRules') }}</p></div><button :aria-label="t('shared.close')" @click="closePanel">×</button></div>
-        <form class="rules-form" @submit.prevent="saveNextPuzzleSettings">
+        <form class="rules-form" :inert="isSavingRules" :aria-busy="isSavingRules" @submit.prevent="saveNextPuzzleSettings">
           <label class="form-label" for="next-geometry">{{ t('create.geometry') }}</label>
           <select id="next-geometry" v-model="nextPuzzleGeometry" class="form-control"><option v-for="option in geometryOptions" :key="option.id" :value="option.id">{{ t(option.label) }}</option></select>
           <label class="form-label" for="next-piece-count">{{ t('create.pieceCount') }}</label>
           <select id="next-piece-count" v-model.number="nextPuzzlePieceCount" class="form-control"><option v-for="count in [48, 96, 192, 384]" :key="count" :value="count">{{ count }} {{ t('shared.pieces') }}</option></select>
           <label class="form-label" for="next-image">{{ t('room.puzzleImage') }}</label>
-          <select id="next-image" v-model="nextPuzzleImagePreset" class="form-control"><option v-for="option in sceneOptions" :key="option.id" :value="option.id">{{ t(option.label) }}</option></select>
-          <div class="rules-toggle-row"><div><strong>{{ t('create.guides') }}</strong><small>{{ t('create.guidesHelp') }}</small></div><button type="button" role="switch" :aria-checked="nextPuzzleShowGuides" class="toggle" :class="{ on: nextPuzzleShowGuides }" @click="nextPuzzleShowGuides = !nextPuzzleShowGuides"><span /></button></div>
+          <select id="next-image" v-model="nextPuzzleImagePreset" class="form-control"><option v-for="option in sceneOptions" :key="option.id" :value="option.id">{{ t(option.label) }}</option><option v-if="nextPuzzleImagePreset.startsWith('upload-') || nextPuzzleImagePreset === 'custom-pending'" :value="nextPuzzleImagePreset">{{ t('room.customImage') }}</option></select>
+          <div class="custom-image-control" :class="{ dragging: isNextImageDragging, 'has-preview': nextPuzzleImagePreviewUrl && (nextPuzzleImagePreset.startsWith('upload-') || nextPuzzleImagePreset === 'custom-pending') }" @dragover.prevent="isNextImageDragging = true" @dragleave.prevent="isNextImageDragging = false" @drop.prevent="dropNextPuzzleImage">
+            <input ref="nextImageInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" @change="selectNextPuzzleImage">
+            <img v-if="nextPuzzleImagePreviewUrl && (nextPuzzleImagePreset.startsWith('upload-') || nextPuzzleImagePreset === 'custom-pending')" class="custom-image-preview" :src="nextPuzzleImagePreviewUrl" :alt="t('room.customImage')">
+            <div><strong>{{ nextPuzzleImageFile?.name || (nextPuzzleImagePreset.startsWith('upload-') ? t('room.customImage') : t('room.customImageHelp')) }}</strong><small>{{ t('room.customImageRules') }}</small></div>
+            <button class="btn" type="button" :disabled="isSavingRules" @click="nextImageInput?.click()">{{ nextPuzzleImagePreset.startsWith('upload-') || nextPuzzleImageFile ? t('room.replaceCustomImage') : t('room.chooseCustomImage') }}</button>
+          </div>
+          <div class="rules-toggle-row"><div><strong>{{ t('create.guides') }}</strong><small>{{ t('create.guidesHelp') }}</small></div><button type="button" role="switch" :aria-label="t('create.guides')" :aria-checked="nextPuzzleShowGuides" class="toggle" :class="{ on: nextPuzzleShowGuides }" @click="nextPuzzleShowGuides = !nextPuzzleShowGuides"><span /></button></div>
           <p v-if="rulesSaved" class="success-note" role="status">{{ t('room.nextRulesSaved') }}</p>
           <p v-if="rulesError" class="form-error" role="alert">{{ rulesError }}</p>
           <button class="btn btn-primary btn-block" type="submit" :disabled="isSavingRules || connectionState !== 'current'">{{ isSavingRules ? '…' : t('room.saveRules') }}</button>
+          <p class="start-now-warning">{{ t('room.startNowWarning') }}</p>
+          <div v-if="isStartPuzzleConfirmationOpen" class="start-puzzle-confirmation" role="group" aria-labelledby="start-puzzle-confirmation-text">
+            <p id="start-puzzle-confirmation-text">{{ t('room.startNowConfirm') }}</p>
+            <button class="btn btn-primary btn-block" type="button" :disabled="isSavingRules || connectionState !== 'current'" @click="startPuzzleNow">{{ isSavingRules ? '…' : t('room.startPuzzleNow') }}</button>
+            <button class="btn btn-block" type="button" @click="isStartPuzzleConfirmationOpen = false">{{ t('room.keepCurrentPuzzle') }}</button>
+          </div>
+          <button v-else class="btn btn-block start-now-button" type="button" :disabled="isSavingRules || connectionState !== 'current'" @click="isStartPuzzleConfirmationOpen = true">{{ t('room.startPuzzleNow') }}</button>
           <button class="btn btn-quiet btn-block" type="button" @click="closePanel">{{ t('report.cancel') }}</button>
         </form>
       </section>
@@ -184,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+import { createSocialPreviewMeta, socialLocales } from '~~/shared/social-preview'
 import type { HubConnection } from '@microsoft/signalr'
 import type { PuzzleDrop, PuzzleGeometry, PuzzlePiece, PuzzleSnapshot, RoomChatMessageSnapshot, RoomMemberResult, RoomSnapshot } from '~/types/puzzle'
 
@@ -202,6 +216,7 @@ const route = useRoute()
 const { locale, loadLocaleMessages, setLocaleCookie, t } = useI18n()
 const localePath = useLocalePath()
 const api = useMoveAndMuteApi()
+const { isValidPuzzleImage, preparePuzzleImage } = usePuzzleImageUpload()
 const guestPreferences = useGuestPreferences()
 const { nickname: guestNickname } = guestPreferences
 const code = computed(() => String(route.params.code ?? '').toUpperCase())
@@ -256,7 +271,14 @@ const geometryKeys: Record<string, string> = {
 }
 const geometryLabel = computed(() => t(geometryKeys[roomState.value?.geometry ?? 'ClassicJigsaw'] ?? 'geometry.classic'))
 const sceneKeys: Record<string, string> = { forest: 'scenes.lake', coast: 'scenes.coast', garden: 'scenes.garden' }
-const sceneLabel = computed(() => t(sceneKeys[roomState.value?.imagePreset ?? 'forest'] ?? 'scenes.lake'))
+const sceneLabel = computed(() => {
+  const preset = roomState.value?.imagePreset ?? 'forest'
+  return preset.startsWith('upload-') ? t('room.customImage') : t(sceneKeys[preset] ?? 'scenes.lake')
+})
+const puzzleImageSource = computed(() => {
+  const preset = roomState.value?.imagePreset ?? 'forest'
+  return preset.startsWith('upload-') ? `${api.base}/api/rooms/${encodeURIComponent(code.value)}/images/${preset}` : preset
+})
 const geometryOptions: Array<{ id: PuzzleGeometry; label: string }> = [
   { id: 'ClassicJigsaw', label: 'geometry.classic' }, { id: 'Triangles', label: 'geometry.triangles' },
   { id: 'Quadrilaterals', label: 'geometry.quadrilaterals' }, { id: 'Pentagons', label: 'geometry.pentagons' },
@@ -313,10 +335,26 @@ watch(players, (current) => {
 const nextPuzzleGeometry = ref<PuzzleGeometry>('ClassicJigsaw')
 const nextPuzzlePieceCount = ref(96)
 const nextPuzzleImagePreset = ref('forest')
+const nextPuzzleImageFile = ref<File | null>(null)
+const nextPuzzleImagePreviewUrl = ref('')
+const nextImageInput = ref<HTMLInputElement | null>(null)
+const isNextImageDragging = ref(false)
+watch(nextPuzzleImagePreset, preset => {
+  if (preset === 'custom-pending' || !nextPuzzleImageFile.value) return
+  nextPuzzleImageFile.value = null
+  if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
+  nextPuzzleImagePreviewUrl.value = preset.startsWith('upload-')
+    ? `${api.base}/api/rooms/${encodeURIComponent(code.value)}/images/${preset}`
+    : ''
+})
 const nextPuzzleShowGuides = ref(true)
 const rulesSaved = ref(false)
+watch([nextPuzzleGeometry, nextPuzzlePieceCount, nextPuzzleShowGuides, nextPuzzleImagePreset], () => {
+  rulesSaved.value = false
+}, { flush: 'sync' })
 const rulesError = ref('')
 const isSavingRules = ref(false)
+const isStartPuzzleConfirmationOpen = ref(false)
 const showReference = ref(false)
 const isFullscreen = ref(false)
 const zoom = ref(100)
@@ -336,7 +374,23 @@ const reportCategories = [
 ]
 const reportReasons = ['report.harassment', 'report.spam', 'report.blocking', 'report.other']
 
-useSeoMeta({ title: () => t('seo.roomTitle', { room: roomName.value }) })
+useSeoMeta({
+  title: () => t('seo.roomTitle', { room: roomName.value }),
+  description: () => t('seo.roomShareDescription'),
+  robots: 'noindex, nofollow, noarchive',
+})
+
+const runtimeConfig = useRuntimeConfig()
+useHead(() => ({
+  htmlAttrs: { lang: socialLocales[roomLocale.value].language, dir: 'ltr' },
+  meta: createSocialPreviewMeta({
+    title: t('seo.roomShareTitle'),
+    description: t('seo.roomShareDescription'),
+    url: new URL(route.path, String(runtimeConfig.public.siteUrl)).href,
+    locale: roomLocale.value,
+    imageAlt: t('seo.socialImageAlt'),
+  }),
+}))
 
 onMounted(async () => {
   document.addEventListener('fullscreenchange', syncFullscreenState)
@@ -354,6 +408,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', syncFullscreenState)
   navigator.mediaDevices?.removeEventListener?.('devicechange', refreshAudioInputs)
   if (rejoinPollTimer) clearTimeout(rejoinPollTimer)
+  if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
   stopVoiceMedia()
   void connection.value?.stop()
 })
@@ -618,14 +673,15 @@ async function syncVoicePeersOnce() {
   }
   for (const peer of peers) {
     if (voicePeers.has(peer.id)) continue
-    const state = createVoicePeer(peer.id)
+    const state = await createVoicePeer(peer.id)
     if (state.isOfferer) await sendPeerOffer(peer.id, state)
   }
 }
 
-function createVoicePeer(peerId: string, generation = crypto.randomUUID()): VoicePeer {
+async function createVoicePeer(peerId: string, generation = crypto.randomUUID()): Promise<VoicePeer> {
   const peerConnection = new RTCPeerConnection({ iceServers: voiceIceServers.value })
-  peerConnection.addTransceiver('audio', { direction: 'sendrecv' })
+  const isOfferer = memberId.value.localeCompare(peerId) < 0
+  if (isOfferer) peerConnection.addTransceiver('audio', { direction: 'sendrecv' })
   voicePeerStates.value = { ...voicePeerStates.value, [peerId]: 'Connecting' }
   const audio = new Audio()
   audio.autoplay = true
@@ -636,16 +692,17 @@ function createVoicePeer(peerId: string, generation = crypto.randomUUID()): Voic
     audio,
     pendingIce: [],
     generation,
-    isOfferer: memberId.value.localeCompare(peerId) < 0,
+    isOfferer,
     pendingRenegotiation: false,
     offerAttempts: 0,
   }
-  voicePeers.set(peerId, state)
   const existingTrack = localAudioStream?.getAudioTracks()[0]
   const audioSender = peerConnection.getTransceivers().find(item => item.receiver.track.kind === 'audio')?.sender
-  if (existingTrack && audioSender) void audioSender.replaceTrack(existingTrack)
+  if (existingTrack && audioSender) await audioSender.replaceTrack(existingTrack)
+  voicePeers.set(peerId, state)
   peerConnection.ontrack = event => {
     audio.srcObject = event.streams[0] ?? new MediaStream([event.track])
+    if (!event.track.muted) setVoiceAudioReceived(peerId, true)
     event.track.onunmute = () => setVoiceAudioReceived(peerId, true)
     event.track.onmute = () => setVoiceAudioReceived(peerId, false)
     event.track.onended = () => setVoiceAudioReceived(peerId, false)
@@ -693,9 +750,11 @@ async function sendPeerOffer(peerId: string, state: VoicePeer, retryIfUnconnecte
         return
       }
       closeVoicePeer(state)
-      const retryState = createVoicePeer(peerId)
-      retryState.offerAttempts = state.offerAttempts + 1
-      void sendPeerOffer(peerId, retryState)
+      void (async () => {
+        const retryState = await createVoicePeer(peerId)
+        retryState.offerAttempts = state.offerAttempts + 1
+        await sendPeerOffer(peerId, retryState)
+      })().catch(() => { voiceError.value = t('room.voiceConnectionFailed') })
     }, delivered ? 5000 : 1200)
   } catch {
     voiceError.value = t('room.voiceConnectionFailed')
@@ -723,14 +782,20 @@ async function handleVoiceSignal(senderId: string, type: VoiceSignalType, payloa
     const signal = envelope.value
     if (!generation || signal === undefined) return
     let state = voicePeers.get(senderId)
-    if (!state && isVoiceApproved.value && type !== 'answer') state = createVoicePeer(senderId, generation)
+    if (!state && isVoiceApproved.value && type !== 'answer') state = await createVoicePeer(senderId, generation)
     if (type === 'offer' && state?.generation !== generation) {
       if (state) closeVoicePeer(state)
-      state = createVoicePeer(senderId, generation)
+      state = await createVoicePeer(senderId, generation)
     }
     if (!state || state.generation !== generation) return
     if (type === 'offer') {
       await state.connection.setRemoteDescription(signal as RTCSessionDescriptionInit)
+      const audioTransceiver = state.connection.getTransceivers().find(item => item.receiver.track.kind === 'audio' && item.mid !== null)
+      const localAudioTrack = localAudioStream?.getAudioTracks()[0]
+      if (audioTransceiver && localAudioTrack) {
+        audioTransceiver.direction = 'sendrecv'
+        await audioTransceiver.sender.replaceTrack(localAudioTrack)
+      }
       for (const candidate of state.pendingIce.splice(0)) await state.connection.addIceCandidate(candidate)
       const answer = await state.connection.createAnswer()
       await state.connection.setLocalDescription(answer)
@@ -810,15 +875,18 @@ async function selectAudioInput(deviceId: string) {
 
 async function replaceOutgoingAudioTrack(track: MediaStreamTrack | null) {
   await Promise.all([...voicePeers.values()].map(peer => {
-    const sender = peer.connection.getSenders().find(item => item.track?.kind === 'audio')
-      ?? peer.connection.getTransceivers().find(item => item.receiver.track.kind === 'audio')?.sender
+    const transceivers = peer.connection.getTransceivers().filter(item => item.receiver.track.kind === 'audio')
+    const sender = transceivers.find(item => item.mid !== null)?.sender
+      ?? transceivers.find(item => item.sender.track?.kind === 'audio')?.sender
+      ?? transceivers[0]?.sender
     return sender?.replaceTrack(track)
   }))
 }
 
 async function renegotiateOutgoingAudio() {
   for (const [peerId, peer] of voicePeers) {
-    const transceiver = peer.connection.getTransceivers().find(item => item.receiver.track.kind === 'audio')
+    const transceiver = peer.connection.getTransceivers().find(item => item.receiver.track.kind === 'audio' && item.mid !== null)
+      ?? peer.connection.getTransceivers().find(item => item.receiver.track.kind === 'audio')
     if (transceiver) transceiver.direction = 'sendrecv'
     if (peer.isOfferer) {
       await sendPeerOffer(peerId, peer, false)
@@ -1014,8 +1082,14 @@ function openRules() {
   nextPuzzleGeometry.value = roomState.value.nextPuzzleGeometry
   nextPuzzlePieceCount.value = roomState.value.nextPuzzlePieceCount
   nextPuzzleImagePreset.value = roomState.value.nextPuzzleImagePreset
+  nextPuzzleImageFile.value = null
+  if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
+  nextPuzzleImagePreviewUrl.value = roomState.value.nextPuzzleImagePreset.startsWith('upload-')
+    ? `${api.base}/api/rooms/${encodeURIComponent(code.value)}/images/${roomState.value.nextPuzzleImagePreset}`
+    : ''
   nextPuzzleShowGuides.value = roomState.value.nextPuzzleShowPlacementGuides
   rulesSaved.value = false
+  isStartPuzzleConfirmationOpen.value = false
   rulesError.value = ''
   activePanel.value = 'rules'
 }
@@ -1025,14 +1099,80 @@ async function saveNextPuzzleSettings() {
   isSavingRules.value = true
   rulesError.value = ''
   try {
-    roomState.value = await connection.value.invoke<RoomSnapshot>(
-      'UpdateNextPuzzleSettings', nextPuzzleGeometry.value, nextPuzzlePieceCount.value,
-      nextPuzzleShowGuides.value, nextPuzzleImagePreset.value,
-    )
-    rulesSaved.value = true
+    await persistNextPuzzleSettings()
   } catch (error) {
     console.error('Failed to save next puzzle settings', error)
-    rulesError.value = t('room.ruleSaveError')
+    if (!rulesError.value) rulesError.value = t('room.ruleSaveError')
+  } finally {
+    isSavingRules.value = false
+  }
+}
+
+function selectNextPuzzleImage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  acceptNextPuzzleImage(file)
+}
+
+function dropNextPuzzleImage(event: DragEvent) {
+  isNextImageDragging.value = false
+  acceptNextPuzzleImage(event.dataTransfer?.files?.[0])
+}
+
+function acceptNextPuzzleImage(file?: File) {
+  if (isSavingRules.value) return
+  if (!file) return
+  rulesSaved.value = false
+  if (!isValidPuzzleImage(file)) {
+    rulesError.value = t('room.customImageError')
+    return
+  }
+  if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
+  nextPuzzleImageFile.value = file
+  nextPuzzleImagePreset.value = 'custom-pending'
+  nextPuzzleImagePreviewUrl.value = URL.createObjectURL(file)
+  rulesError.value = ''
+}
+
+async function persistNextPuzzleSettings() {
+  if (!connection.value || connection.value.state !== 'Connected') throw new Error('Room connection is not ready.')
+  if (nextPuzzleImagePreset.value === 'custom-pending') {
+    if (!nextPuzzleImageFile.value) throw new Error('Select a puzzle image first.')
+    let uploadBlob: Blob
+    try { uploadBlob = await preparePuzzleImage(nextPuzzleImageFile.value) }
+    catch (error) {
+      rulesError.value = t('create.imageReadError')
+      throw error
+    }
+    const uploaded = await api.request<{ imagePreset: string }>(
+      `/api/rooms/${encodeURIComponent(code.value)}/images`,
+      { method: 'POST', body: uploadBlob, headers: { 'Content-Type': uploadBlob.type } },
+    )
+    nextPuzzleImagePreset.value = uploaded.imagePreset
+    nextPuzzleImageFile.value = null
+    if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
+    nextPuzzleImagePreviewUrl.value = `${api.base}/api/rooms/${encodeURIComponent(code.value)}/images/${uploaded.imagePreset}`
+  }
+  roomState.value = await connection.value.invoke<RoomSnapshot>(
+    'UpdateNextPuzzleSettings', nextPuzzleGeometry.value, nextPuzzlePieceCount.value,
+    nextPuzzleShowGuides.value, nextPuzzleImagePreset.value,
+  )
+  rulesSaved.value = true
+}
+
+async function startPuzzleNow() {
+  if (!connection.value || connection.value.state !== 'Connected' || !canManageRoom.value) return
+  if (!isStartPuzzleConfirmationOpen.value) return
+  isSavingRules.value = true
+  rulesError.value = ''
+  try {
+    await persistNextPuzzleSettings()
+    acceptRoomResult(await connection.value.invoke<RoomMemberResult>('StartNextPuzzle'))
+    activePanel.value = null
+  } catch (error) {
+    console.error('Failed to start a new puzzle', error)
+    if (!rulesError.value) rulesError.value = t('room.ruleSaveError')
   } finally {
     isSavingRules.value = false
   }
@@ -1198,6 +1338,24 @@ function syncFullscreenState() { isFullscreen.value = document.fullscreenElement
 .rules-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 9px 0; padding: 15px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .rules-toggle-row > div { display: grid; gap: 4px; font-size: 13px; }
 .rules-toggle-row small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.rules-form .toggle { width: 48px; min-width: 48px; height: 28px; flex: 0 0 48px; display: flex; align-items: center; padding: 3px; border: 0; border-radius: 99px; background: #a4aaa2; cursor: pointer; }
+.rules-form .toggle span { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 50%; background: white; transition: transform .2s; }
+.rules-form .toggle.on { background: var(--green); }
+.rules-form .toggle.on span { transform: translateX(20px); }
+.rules-form .toggle:focus-visible { outline: 3px solid #5e8b71; outline-offset: 3px; }
+.rules-drawer .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.custom-image-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-muted); }
+.custom-image-control.has-preview { grid-template-columns: 64px minmax(0, 1fr) auto; }
+.custom-image-control.dragging { border-color: var(--green); background: var(--green-soft); }
+.custom-image-preview { width: 64px; height: 54px; border-radius: 8px; object-fit: cover; }
+.custom-image-control > div { display: grid; gap: 4px; min-width: 0; }
+.custom-image-control strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.custom-image-control small, .start-now-warning { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.custom-image-control > .btn { min-height: 38px; padding: 8px 11px; font-size: 11px; }
+.start-puzzle-confirmation { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--green); border-radius: 12px; background: var(--green-soft); }
+.start-puzzle-confirmation p { margin: 0 0 4px; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.start-now-warning { margin: 4px 0 -3px; }
+.start-now-button { border: 1px solid var(--line); }
 .success-note { margin: 2px 0; color: var(--green); font-size: 12px; }
 .drawer-grabber { display: none; width: 40px; height: 4px; margin: -7px auto 13px; border-radius: 99px; background: #deddd4; }
 .drawer-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; }

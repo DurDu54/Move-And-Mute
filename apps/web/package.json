@@ -10,6 +10,7 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
+    "check:social": "node scripts/check-social-preview.mjs",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "konva": "^10.9.0",
     "nuxt": "4.6.2",
     "vue": "^3.5.44",
+    "vue-gtag": "3.7.1",
     "vue-router": "^5.4.0"
   }
 }

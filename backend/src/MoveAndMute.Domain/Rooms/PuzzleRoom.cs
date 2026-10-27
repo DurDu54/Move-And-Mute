@@ -451,6 +451,16 @@ public sealed class PuzzleRoom
             throw new RoomRuleViolationException("A valid image preset is required.");
         }
 
+        var isPreset = normalized is "forest" or "coast" or "garden";
+        var hasValidUpload = normalized.StartsWith("upload-", StringComparison.Ordinal) &&
+            normalized.Length is 43 or 44 &&
+            Guid.TryParseExact(normalized.AsSpan(7, 32), "N", out _) &&
+            (normalized.EndsWith("-jpg", StringComparison.Ordinal) ||
+             normalized.EndsWith("-png", StringComparison.Ordinal) ||
+             normalized.EndsWith("-webp", StringComparison.Ordinal));
+        if (!isPreset && !hasValidUpload)
+            throw new RoomRuleViolationException("A supported puzzle image is required.");
+
         return normalized;
     }
 }

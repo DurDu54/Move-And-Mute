@@ -13,6 +13,9 @@ public sealed class MoveAndMuteDbContext(DbContextOptions<MoveAndMuteDbContext> 
     public DbSet<RoomChatMessage> RoomChatMessages => Set<RoomChatMessage>();
     public DbSet<PuzzleBoard> PuzzleBoards => Set<PuzzleBoard>();
     public DbSet<PuzzlePieceState> PuzzlePieces => Set<PuzzlePieceState>();
+    public DbSet<TrafficAccessLog> TrafficAccessLogs => Set<TrafficAccessLog>();
+    public DbSet<DataLog> DataLogs => Set<DataLog>();
+    public DbSet<PuzzleImageAsset> PuzzleImageAssets => Set<PuzzleImageAsset>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

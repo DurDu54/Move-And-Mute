@@ -30,8 +30,8 @@ a { color: inherit; text-decoration: none; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #79a487; outline-offset: 2px; }
 
 .site-header { height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 clamp(20px, 3.3vw, 52px); background: var(--surface); border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 20px; font-weight: 500; letter-spacing: -.04em; }
-.brand-mark { width: 35px; height: 35px; display: grid; place-items: center; border-radius: 10px; color: white; background: var(--green); font-size: 20px; }
+.brand { display: inline-flex; align-items: center; min-width: 0; gap: 10px; white-space: nowrap; font-size: 20px; font-weight: 500; letter-spacing: -.04em; }
+.brand-logo { width: 192px; max-width: 100%; height: auto; display: block; flex: none; }
 .header-tagline { color: var(--muted); font-size: 13px; }
 .header-actions { display: flex; align-items: center; gap: 22px; }
 .locale-select { min-height: 38px; padding: 0 8px; border: 0; border-radius: 9px; color: var(--ink); background: transparent; cursor: pointer; }
@@ -79,7 +79,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .header-tagline, .header-help { display: none; }
   .header-actions { gap: 5px; }
   .brand { font-size: 18px; }
-  .brand-mark { width: 33px; height: 33px; }
+  .brand-logo { width: 158.4px; }
   .page-shell, .page-shell-wide { width: min(100% - 32px, 600px); }
   .page-footer { flex-wrap: wrap; margin-top: 32px; }
 }

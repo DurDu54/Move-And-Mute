@@ -5,7 +5,7 @@
       <button type="button" class="reference-close" :aria-label="closeReferenceLabel" @click="emit('closeReference')">×</button>
       <img v-if="sceneImage" :src="sceneImage.src" :alt="referenceAlt">
     </div>
-    <p v-if="renderError" class="canvas-error" role="status">{{ renderError }}</p>
+    <div v-if="renderError" class="canvas-error" role="status"><p>{{ renderError }}</p><button class="btn" type="button" @click="loadScene">{{ retryImageLabel }}</button></div>
   </div>
 </template>
 
@@ -21,7 +21,7 @@ const props = defineProps<{
   beginDrag: (pieceIndex: number) => Promise<string>
   updateDrag: (pieceIndex: number, operationId: string, x: number, y: number, isOnBoard: boolean) => void
   endDrag: (pieceIndex: number, operationId: string, x: number, y: number, isOnBoard: boolean) => Promise<PuzzleDrop>
-  alt: string; referenceAlt: string; closeReferenceLabel: string
+  alt: string; referenceAlt: string; closeReferenceLabel: string; imageLoadErrorLabel: string; retryImageLabel: string
 }>()
 const emit = defineEmits<{ error: [message: string]; closeReference: [] }>()
 const host = ref<HTMLDivElement>()
@@ -31,7 +31,8 @@ const tableFrame = { x: -30, y: -80, width: 1440, height: 860 }
 let boardX = 360, boardY = 120, boardWidth = 660, boardHeight = 440
 let stage: Konva.Stage | undefined, boardLayer: Konva.Layer | undefined, boardGroup: Konva.Group | undefined
 let pieceLayer: Konva.Layer | undefined, dragLayer: Konva.Layer | undefined, trayLayer: Konva.Layer | undefined
-let sceneImage: HTMLImageElement | undefined, scenePieceImage: HTMLCanvasElement | undefined
+const sceneImage = shallowRef<HTMLImageElement>()
+let scenePieceImage: HTMLCanvasElement | undefined
 type LibraryPieceGeometry = { path: string; originX: number; originY: number }
 const libraryPieceGeometry = new Map<number, LibraryPieceGeometry>()
 let sceneLoadVersion = 0
@@ -56,12 +57,14 @@ watch(() => [props.guides, props.zoom], resize)
 watch(() => [props.scene, props.snapshot.geometry, props.snapshot.geometrySeed, props.snapshot.pieceCount], async () => { await loadScene(); resize() })
 watch(() => props.remoteDrags, applyRemoteDrags, { deep: true })
 watch(() => props.trayOpen, () => { trayPage = 0; resize() })
-onBeforeUnmount(() => { sceneLoadVersion++; document.removeEventListener('fullscreenchange', resize); resizeObserver?.disconnect(); stage?.destroy(); stage = undefined; sceneImage = undefined; scenePieceImage = undefined; libraryPieceGeometry.clear() })
+onBeforeUnmount(() => { sceneLoadVersion++; document.removeEventListener('fullscreenchange', resize); resizeObserver?.disconnect(); stage?.destroy(); stage = undefined; sceneImage.value = undefined; scenePieceImage = undefined; libraryPieceGeometry.clear() })
 
 async function loadScene() {
   if (!import.meta.client) return
   const requestedScene = props.scene, version = ++sceneLoadVersion
-  const image = new Image(), source = sceneSources[requestedScene] ?? sceneSources.forest!
+  sceneImage.value = undefined; scenePieceImage = undefined; renderError.value = ''; draw()
+  const image = new Image(), source = sceneSources[requestedScene] ?? requestedScene
+  image.crossOrigin = 'anonymous'
   image.src = source
   try {
     await image.decode()
@@ -69,10 +72,10 @@ async function loadScene() {
     const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight
     const context = canvas.getContext('2d')
     if (context) { context.filter = 'brightness(1.15) saturate(1.07) contrast(1.02)'; context.drawImage(image, 0, 0) }
-    sceneImage = image; scenePieceImage = canvas; renderError.value = ''
+    sceneImage.value = image; scenePieceImage = canvas; renderError.value = ''
     loadLibraryPieces()
     if (version === sceneLoadVersion) draw()
-  } catch { if (version === sceneLoadVersion) renderError.value = 'Puzzle görseli yüklenemedi.' }
+  } catch { if (version === sceneLoadVersion) renderError.value = props.imageLoadErrorLabel }
 }
 function loadLibraryPieces() {
   libraryPieceGeometry.clear()
@@ -270,7 +273,7 @@ function applyRemoteDrags() {
 }
 function screenToWorld(point: { x: number; y: number }) { return { x: (point.x - offsetX) / viewScale, y: (point.y - offsetY) / viewScale } }
 function onPointerDown(event: Konva.KonvaEventObject<PointerEvent>) {
-  if (!stage || !dragLayer || activeDrag) return
+  if (!stage || !dragLayer || activeDrag || !scenePieceImage) return
   const pointerId = event.evt.pointerId, pointer = stage.getPointerPosition()
   if (!pointer) return
   const target = event.evt.target as Element & { setPointerCapture?: (pointerId: number) => void }

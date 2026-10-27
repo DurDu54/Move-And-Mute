@@ -1,8 +1,7 @@
 <template>
   <header class="site-header">
     <NuxtLink class="brand" :to="homePath" :aria-label="t('shared.home')">
-      <span class="brand-mark" aria-hidden="true">✣</span>
-      <span>move &amp; mute</span>
+      <img class="brand-logo" src="/brand/logo.svg" width="192" height="40" alt="" aria-hidden="true">
     </NuxtLink>
     <p class="header-tagline">{{ t('shared.tagline') }}</p>
     <div class="header-actions">
@@ -36,7 +35,9 @@ async function changeLanguage(event: Event) {
     await loadLocaleMessages(language)
     locale.value = language
     setLocaleCookie(language)
-    await navigateTo(roomPath(language, props.roomCode))
+    // Room translations are aliases of one route record. Force navigation so
+    // Vue Router updates the invite path even when the room code is unchanged.
+    await navigateTo({ path: roomPath(language, props.roomCode), force: true })
     return
   }
   await setLocale(language)

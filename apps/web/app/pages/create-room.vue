@@ -9,7 +9,7 @@
       </div>
 
       <div class="create-layout">
-        <div class="create-form">
+        <div class="create-form" :inert="isCreating">
           <section class="card form-section">
             <div class="section-topline"><div><h2 class="section-heading">{{ t('create.roomSection') }}</h2><p class="section-note">{{ t('create.roomHelp', { nickname }) }}</p></div></div>
             <div class="form-grid">
@@ -48,7 +48,7 @@
                 <span>{{ t(scene.nameKey) }}</span>
               </button>
             </div>
-            <div v-else class="upload-box">
+            <div v-else class="upload-box" :class="{ dragging: isFileDragging }" @dragover.prevent="isFileDragging = true" @dragleave.prevent="isFileDragging = false" @drop.prevent="dropImageFile">
               <input ref="fileInput" class="sr-only" type="file" accept="image/jpeg,image/png,image/webp" @change="selectFile">
               <template v-if="!selectedFile">
                 <span class="upload-icon">▧</span>
@@ -59,7 +59,8 @@
               </template>
               <template v-else>
                 <strong>{{ selectedFile.name }}</strong>
-                <span class="form-help">{{ uploadError || t('create.uploadPending') }}</span>
+                <span v-if="uploadError" class="form-error" role="alert">{{ uploadError }}</span>
+                <span v-else class="form-help">{{ t('create.uploadPending') }}</span>
                 <button type="button" class="btn" @click="fileInput?.click()">{{ t('create.chooseAnother') }}</button>
               </template>
             </div>
@@ -87,15 +88,16 @@
 
         <aside class="summary-card card-muted">
           <h2 class="section-heading">{{ t('create.previewTitle') }}</h2>
-          <PuzzleArtwork :scene="selectedScene" :show-grid="false" :alt="t('create.previewAlt')" />
+          <PuzzleArtwork :scene="selectedScene" :image-src="imageMode === 'upload' && selectedImagePreviewUrl ? selectedImagePreviewUrl : undefined" :show-grid="false" :alt="t('create.previewAlt')" />
           <h3>{{ roomName || t('create.roomNamePlaceholder') }}</h3>
-          <p class="summary-scene">{{ t(sceneNameKey) }} · {{ t(geometryNameKey) }}</p>
+          <p class="summary-scene">{{ imageMode === 'upload' && selectedFile ? t('create.upload') : t(sceneNameKey) }} · {{ t(geometryNameKey) }}</p>
           <div class="summary-details"><span>{{ pieces }} {{ t('shared.pieces') }} · {{ t('create.maxPlayers', { capacity }) }}</span><span>{{ isPrivate ? t('create.private') : t('create.public') }} · {{ showGuides ? t('create.guidesOn') : t('create.guidesOff') }}</span></div>
           <hr>
           <p class="summary-copy">{{ t('create.summaryCopy') }}</p>
-          <button type="button" class="btn btn-primary btn-block" :disabled="!canCreateRoom" @click="createRoom">{{ isCreating ? '…　' : '→　' }}{{ t('create.createButton') }}</button>
+          <button type="button" class="btn btn-primary btn-block" :disabled="!canCreateRoom" @click="createRoom">{{ isCreating ? '…　' : '→　' }}{{ createdRoomCode ? t('create.finishRoom') : t('create.createButton') }}</button>
           <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
-          <p class="prototype-note">{{ imageMode === 'upload' && selectedFile ? t('create.uploadNotReady') : t('create.connectedNote') }}</p>
+          <NuxtLink v-if="createdRoomCode" class="created-room-link" :to="roomPath(createdRoomCode)">{{ t('create.openCreatedRoom') }} →</NuxtLink>
+          <p class="prototype-note">{{ imageMode === 'upload' && selectedFile ? t('create.uploadReady') : t('create.connectedNote') }}</p>
         </aside>
       </div>
     </main>
@@ -103,9 +105,20 @@
 </template>
 
 <script setup lang="ts">
+definePageMeta({
+  i18n: {
+    paths: {
+      en: '/create-room',
+      tr: '/oda-olustur',
+      es: '/crear-sala',
+    },
+  },
+})
+
 const { t, locale } = useI18n()
 const localePath = useLocalePath()
-const { request } = useMoveAndMuteApi()
+const api = useMoveAndMuteApi()
+const { isValidPuzzleImage, preparePuzzleImage } = usePuzzleImageUpload()
 const guestPreferences = useGuestPreferences()
 const { nickname } = guestPreferences
 const roomName = ref('')
@@ -119,10 +132,15 @@ const pieces = ref(96)
 const showGuides = ref(true)
 const fileInput = ref<HTMLInputElement>()
 const selectedFile = ref<File>()
+const selectedImagePreviewUrl = ref('')
+const createdRoomCode = ref('')
+const uploadedImagePreset = ref('')
 const uploadError = ref('')
 const createError = ref('')
+const isFileDragging = ref(false)
 const isCreating = ref(false)
-const canCreateRoom = computed(() => !isCreating.value && !roomNameError.value && roomName.value.trim().length >= 3 && imageMode.value === 'presets')
+const canCreateRoom = computed(() => !isCreating.value && !roomNameError.value && roomName.value.trim().length >= 3 &&
+  (imageMode.value === 'presets' || Boolean(selectedFile.value)))
 const scenes = [
   { id: 'forest' as const, nameKey: 'scenes.lake' },
   { id: 'coast' as const, nameKey: 'scenes.coast' },
@@ -140,19 +158,43 @@ const pieceCounts = [48, 96, 192, 384]
 const sceneNameKey = computed(() => scenes.find(scene => scene.id === selectedScene.value)?.nameKey ?? 'scenes.lake')
 const geometryNameKey = computed(() => geometries.find(item => item.id === geometry.value)?.nameKey ?? 'geometry.classic')
 
-useSeoMeta({ title: () => t('seo.createTitle'), description: () => t('seo.createDescription') })
+usePublicSeo({ title: () => t('seo.createTitle'), description: () => t('seo.createDescription') })
 
 onMounted(guestPreferences.load)
+onBeforeUnmount(() => {
+  if (selectedImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(selectedImagePreviewUrl.value)
+})
+
+const roomPath = (roomCode: string) => `${locale.value === 'tr' ? '/oda/' : locale.value === 'es' ? '/sala/' : '/room/'}${roomCode}`
 
 function selectFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  selectedFile.value = file
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  acceptImageFile(file)
+}
+
+function dropImageFile(event: DragEvent) {
+  isFileDragging.value = false
+  acceptImageFile(event.dataTransfer?.files?.[0])
+}
+
+function acceptImageFile(file?: File) {
+  if (isCreating.value) return
   uploadError.value = ''
   if (!file) return
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+  if (!isValidPuzzleImage(file)) {
     uploadError.value = t('create.uploadError')
     selectedFile.value = undefined
+    if (selectedImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(selectedImagePreviewUrl.value)
+    selectedImagePreviewUrl.value = ''
+    uploadedImagePreset.value = ''
+    return
   }
+  if (selectedImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(selectedImagePreviewUrl.value)
+  selectedFile.value = file
+  selectedImagePreviewUrl.value = URL.createObjectURL(file)
+  uploadedImagePreset.value = ''
 }
 
 async function createRoom() {
@@ -161,27 +203,71 @@ async function createRoom() {
   isCreating.value = true
   createError.value = ''
   try {
+    const isRoomSetupRetry = Boolean(createdRoomCode.value)
     const geometryNames: Record<string, string> = {
       classic: 'ClassicJigsaw', triangles: 'Triangles', quadrilaterals: 'Quadrilaterals',
       pentagons: 'Pentagons', hexagons: 'Hexagons', shattered: 'ShatteredGlass',
     }
-    const result = await request<{ room: { code: string } }>('/api/rooms', {
-      method: 'POST',
-      body: {
-        name: roomName.value.trim(),
-        capacity: capacity.value,
-        visibility: isPrivate.value ? 'Private' : 'Public',
-        geometry: geometryNames[geometry.value],
-        pieceCount: pieces.value,
-        showPlacementGuides: showGuides.value,
-        imagePreset: selectedScene.value,
-        ownerDisplayName: nickname.value.trim() || t('shared.guest'),
-      },
-    })
-    const roomPrefix = locale.value === 'tr' ? '/oda/' : locale.value === 'es' ? '/sala/' : '/room/'
-    await navigateTo(`${roomPrefix}${result.room.code}`)
-  } catch {
-    createError.value = t('create.serverError')
+    let imageBlob: Blob | undefined
+    if (imageMode.value === 'upload' && selectedFile.value && !uploadedImagePreset.value) {
+      try { imageBlob = await preparePuzzleImage(selectedFile.value) }
+      catch {
+        uploadError.value = t('create.imageReadError')
+        return
+      }
+    }
+    let code = createdRoomCode.value
+    if (isRoomSetupRetry) {
+      // A server restart may have released the owner's connection while the
+      // selected file remained on this page. Restore the same seat before retrying.
+      await api.request(`/api/rooms/${encodeURIComponent(code)}/resume`, { method: 'POST' })
+    }
+    if (!code) {
+      const result = await api.request<{ room: { code: string } }>('/api/rooms', {
+        method: 'POST',
+        body: {
+          name: roomName.value.trim(),
+          capacity: capacity.value,
+          visibility: isPrivate.value ? 'Private' : 'Public',
+          geometry: geometryNames[geometry.value],
+          pieceCount: pieces.value,
+          showPlacementGuides: showGuides.value,
+          imagePreset: selectedScene.value,
+          ownerDisplayName: nickname.value.trim() || t('shared.guest'),
+        },
+      })
+      code = result.room.code
+      createdRoomCode.value = code
+    }
+
+    let imagePreset = selectedScene.value
+    if (imageMode.value === 'upload' && selectedFile.value) {
+      if (!uploadedImagePreset.value) {
+        const uploaded = await api.request<{ imagePreset: string }>(
+          `/api/rooms/${encodeURIComponent(code)}/images`,
+          { method: 'POST', body: imageBlob!, headers: { 'Content-Type': imageBlob!.type } },
+        )
+        uploadedImagePreset.value = uploaded.imagePreset
+      }
+      imagePreset = uploadedImagePreset.value
+    }
+
+    if (imageMode.value === 'upload' || isRoomSetupRetry) {
+      await api.request(`/api/rooms/${encodeURIComponent(code)}/puzzle/settings`, {
+        method: 'PUT',
+        body: {
+          geometry: geometryNames[geometry.value],
+          pieceCount: pieces.value,
+          showPlacementGuides: showGuides.value,
+          imagePreset,
+        },
+      })
+    }
+
+    await navigateTo(roomPath(code))
+  } catch (error) {
+    console.error('Failed to create room with selected puzzle settings', error)
+    createError.value = createdRoomCode.value ? t('create.uploadFailed') : t('create.serverError')
   } finally {
     isCreating.value = false
   }
@@ -217,6 +303,7 @@ async function createRoom() {
 .scene-option.selected .puzzle-art { border-color: var(--green); }
 .scene-option.selected { color: var(--green); font-weight: 700; }
 .upload-box { min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; border: 1px dashed #c9c9be; border-radius: 15px; background: #f6f5ef; text-align: center; }
+.upload-box.dragging { border-color: var(--green); background: var(--green-soft); }
 .upload-icon { color: var(--green); font-size: 32px; }
 .upload-box .form-help { margin: 0; }
 .geometries { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -237,6 +324,7 @@ async function createRoom() {
 .summary-card hr { margin: 17px 0; border: 0; border-top: 1px solid var(--line); }
 .summary-copy { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .prototype-note { margin: 11px 0 0; color: var(--muted); text-align: center; font-size: 11px; line-height: 1.4; }
+.created-room-link { display: block; margin-top: 10px; color: var(--green); text-align: center; font-size: 12px; font-weight: 650; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
 @media (max-width: 900px) { .create-layout { grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; } .form-section, .summary-card { padding: 19px; } }
 @media (max-width: 700px) { .create-page { padding-top: 24px; } .create-layout { grid-template-columns: 1fr; } .summary-card { position: static; grid-row: 1; } .form-grid { grid-template-columns: 1fr; gap: 14px; } .create-form { grid-row: 2; } }

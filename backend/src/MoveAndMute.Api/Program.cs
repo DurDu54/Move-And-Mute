@@ -7,8 +7,18 @@ using Microsoft.EntityFrameworkCore;
 using MoveAndMute.Domain.Rooms;
 using MoveAndMute.Domain.Puzzle;
 using System.Text.Json.Serialization;
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
+using MoveAndMute.Api.Traffic;
+using MoveAndMute.Api.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var dataLogQueue = new DataLogQueue();
+builder.Services.AddSingleton(dataLogQueue);
+builder.Services.AddHostedService<DataLogWriterService>();
+builder.Services.AddHostedService<DataLogRetentionWorker>();
+builder.Logging.AddProvider(new DatabaseLogProvider(dataLogQueue));
 
 builder.Services.AddSignalR().AddJsonProtocol(options =>
     options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -26,14 +36,48 @@ builder.Services.AddSingleton<PuzzleDragCoordinator>();
 builder.Services.AddScoped<RoomApplicationService>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddHostedService<RoomLifecycleWorker>();
+builder.Services.AddHostedService<PuzzleImageRetentionWorker>();
+builder.Services.AddHostedService<TrafficAccessLogRetentionWorker>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownProxies.Clear();
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+    // Nginx runs on the VDS and reaches this container through Docker's published
+    // loopback port; Docker's bridge gateway is therefore also a trusted peer.
+    options.KnownProxies.Add(IPAddress.Parse("172.30.0.1"));
+});
 
 var app = builder.Build();
+
+// Nginx is bound to loopback and only forwards the client address after validating
+// Cloudflare's CF-Connecting-IP against Cloudflare's published proxy ranges.
+app.UseForwardedHeaders();
+
+// API responses contain room state and guest-scoped data. Ask browsers and
+// intermediary proxies (including Cloudflare) not to cache them.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/hubs"))
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers["Cache-Control"] = "private, no-store";
+            context.Response.Headers["Pragma"] = "no-cache";
+            return Task.CompletedTask;
+        });
+    }
+
+    await next();
+});
 
 app.UseExceptionHandler(handler => handler.Run(async context =>
 {
     var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
     context.RequestServices.GetRequiredService<ILoggerFactory>()
-        .CreateLogger("ApiErrors").LogError(exception, "Request failed: {Path}", context.Request.Path);
+        .CreateLogger("ApiErrors").LogError(exception, "Request failed with request ID {RequestId}", context.TraceIdentifier);
     var (status, title) = exception switch
     {
         RoomRuleViolationException => (StatusCodes.Status400BadRequest, "Oda kuralı sağlanmadı."),
@@ -45,10 +89,12 @@ app.UseExceptionHandler(handler => handler.Run(async context =>
     context.Response.StatusCode = status;
     await Results.Problem(title: title, statusCode: status).ExecuteAsync(context);
 }));
+app.UseMiddleware<TrafficAccessLogMiddleware>();
 if (allowedOrigins.Length > 0) app.UseCors();
 
 app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
 app.MapRoomEndpoints();
+app.MapRoomImageEndpoints();
 app.MapHub<PuzzleRoomHub>("/hubs/puzzle-room");
 
 app.Run();

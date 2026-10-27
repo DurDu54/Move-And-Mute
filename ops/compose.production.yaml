@@ -44,6 +44,9 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ConnectionStrings__MoveAndMute: Host=postgres;Port=5432;Database=moveandmute;Username=moveandmute;Password=${MOVEANDMUTE_DB_PASSWORD}
       Cors__AllowedOrigins__0: https://www.moveandmute.com
+      PuzzleImages__StoragePath: /app/uploads/puzzles
+    volumes:
+      - moveandmute-puzzle-images:/app/uploads/puzzles
     ports:
       - "127.0.0.1:5228:8080"
     depends_on:
@@ -60,6 +63,7 @@ services:
     restart: unless-stopped
     environment:
       NUXT_PUBLIC_API_BASE: https://www.moveandmute.com
+      NUXT_PUBLIC_GOOGLE_ANALYTICS_ENABLED: ${MOVEANDMUTE_GOOGLE_ANALYTICS_ENABLED:-true}
       NITRO_HOST: 0.0.0.0
       NITRO_PORT: 3000
     ports:
@@ -74,3 +78,12 @@ services:
 
 volumes:
   moveandmute-postgres-data:
+  moveandmute-puzzle-images:
+
+networks:
+  default:
+    name: moveandmute-internal
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1

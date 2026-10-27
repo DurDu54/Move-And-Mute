@@ -37,12 +37,17 @@
             <button class="btn" type="submit">{{ t('home.joinButton') }} <span aria-hidden="true">→</span></button>
           </div>
         </form>
+        <AppInstall />
       </section>
 
       <aside class="home-preview card-muted" :aria-label="t('home.previewLabel')">
         <div class="preview-heading"><span>{{ t('home.previewCaption') }}</span><span class="sun-icon" aria-hidden="true">☼</span></div>
-        <PuzzleArtwork class="home-art" scene="forest" :alt="t('home.previewAlt')" />
-        <div class="piece-row" aria-hidden="true"><span class="piece"/><span class="piece piece-two"/><span class="piece piece-three"/></div>
+        <PuzzleArtwork class="home-art" scene="forest" :high-resolution="true" :show-grid="false" :alt="t('home.previewAlt')" />
+        <div class="piece-row" aria-hidden="true">
+          <span class="piece piece-one" />
+          <span class="piece piece-two" />
+          <span class="piece piece-three" />
+        </div>
         <p class="preview-note">{{ t('home.previewNote') }}</p>
       </aside>
     </main>
@@ -75,7 +80,7 @@ const languageOptions = [
   { code: 'es', name: 'Español' },
 ]
 
-useSeoMeta({ title: () => t('seo.homeTitle'), description: () => t('seo.homeDescription') })
+usePublicSeo({ title: () => t('seo.homeTitle'), description: () => t('seo.homeDescription') })
 
 onMounted(guestPreferences.load)
 
@@ -115,9 +120,14 @@ function joinRoom() {
 .preview-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; color: var(--muted); font-size: 13px; }
 .sun-icon { color: #9b742c; font-size: 23px; }
 .home-art { width: 100%; box-shadow: 0 12px 24px #27352d12; }
-.home-preview .piece-row { gap: 20px; }
-.piece-two { background: linear-gradient(145deg,#356754,#bdd4b9 62%,#90a995); }
-.piece-three { background: linear-gradient(145deg,#d7c39d,#759174 62%,#dfd5bd); }
+.home-preview .piece-row { position: relative; height: 108px; margin: 0 8px; padding: 0; }
+.home-preview .piece { position: absolute; width: 76px; height: 70px; border: 0; border-radius: 0; background-image: url('/images/puzzles/alpine-lake-hd.jpg'); background-repeat: no-repeat; background-size: 310% 310%; filter: drop-shadow(0 5px 4px #263a2c33); }
+.piece-one { left: 13%; top: 19px; background-position: 8% 38%; transform: rotate(-13deg); }
+.piece-two { left: 47%; top: 30px; background-position: 52% 67%; transform: rotate(9deg); }
+.piece-three { right: 8%; top: 12px; background-position: 92% 24%; transform: rotate(17deg); }
+.home-preview .piece-one { clip-path: polygon(0 0, 34% 0, 34% 16%, 42% 24%, 56% 24%, 64% 16%, 64% 0, 100% 0, 100% 38%, 84% 38%, 76% 46%, 76% 60%, 84% 68%, 100% 68%, 100% 100%, 61% 100%, 61% 83%, 53% 75%, 39% 75%, 31% 83%, 31% 100%, 0 100%); }
+.home-preview .piece-two { clip-path: polygon(0 0, 43% 0, 43% 15%, 51% 23%, 65% 23%, 73% 15%, 73% 0, 100% 0, 100% 33%, 83% 33%, 75% 41%, 75% 55%, 83% 63%, 100% 63%, 100% 100%, 0 100%, 0 69%, 15% 69%, 23% 61%, 23% 47%, 15% 39%, 0 39%); }
+.home-preview .piece-three { clip-path: polygon(0 0, 37% 0, 37% 16%, 45% 24%, 59% 24%, 67% 16%, 67% 0, 100% 0, 100% 100%, 71% 100%, 71% 84%, 63% 76%, 49% 76%, 41% 84%, 41% 100%, 0 100%, 0 64%, 16% 64%, 24% 56%, 24% 42%, 16% 34%, 0 34%); }
 .preview-note { margin: 10px 0 0; color: var(--muted); text-align: center; font-size: 13px; }
 .footer-links { display: flex; gap: 18px; }
 .footer-links a:hover { color: var(--green); }

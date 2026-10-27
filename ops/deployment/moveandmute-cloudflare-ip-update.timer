@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly refresh of trusted Cloudflare proxy ranges
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

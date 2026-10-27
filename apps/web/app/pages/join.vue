@@ -51,7 +51,7 @@ const roomPlayers = computed(() => isFull.value ? t('join.fullPlayers') : t('joi
 const roomGame = computed(() => t('join.gameSummary'))
 const roomSummary = computed(() => `${isFull.value ? '4 / 4' : '3 / 4'} ${t('shared.players')} · ${t('geometry.classic')} · 96 ${t('shared.pieces')}`)
 
-useSeoMeta({ title: () => t('seo.joinTitle'), description: () => t('seo.joinDescription') })
+usePublicSeo({ title: () => t('seo.joinTitle'), description: () => t('seo.joinDescription'), indexable: false })
 
 onMounted(guestPreferences.load)
 

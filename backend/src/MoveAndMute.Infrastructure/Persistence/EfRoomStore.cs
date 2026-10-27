@@ -14,6 +14,19 @@ internal sealed class EfRoomStore(MoveAndMuteDbContext db) : IRoomStore
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken) =>
         db.PuzzleRooms.AnyAsync(room => room.Code == code, cancellationToken);
 
+    public Task<bool> PuzzleImageBelongsToRoomAsync(Guid roomId, string imagePreset, CancellationToken cancellationToken)
+    {
+        if (!imagePreset.StartsWith("upload-", StringComparison.Ordinal) || imagePreset.Length is not (43 or 44) ||
+            !Guid.TryParseExact(imagePreset.AsSpan(7, 32), "N", out var assetId))
+            return Task.FromResult(false);
+        var contentType = imagePreset[39..] switch
+        {
+            "-jpg" => "image/jpeg", "-png" => "image/png", "-webp" => "image/webp", _ => string.Empty
+        };
+        return db.PuzzleImageAssets.AnyAsync(asset => asset.Id == assetId && asset.RoomId == roomId &&
+            asset.ContentType == contentType, cancellationToken);
+    }
+
     public async Task AddAsync(PuzzleRoom room, CancellationToken cancellationToken) =>
         await db.PuzzleRooms.AddAsync(room, cancellationToken);
 

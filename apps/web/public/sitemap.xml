@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://www.moveandmute.com/en</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/tr</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/es</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/en/create-room</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/oda-olustur" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/create-room" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/crear-sala" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/create-room" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/tr/oda-olustur</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/oda-olustur" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/create-room" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/crear-sala" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/create-room" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/es/crear-sala</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/oda-olustur" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/create-room" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/crear-sala" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/create-room" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/en/how-to-play</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/how-to-play" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/tr/how-to-play</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/how-to-play" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/es/how-to-play</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/how-to-play" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/how-to-play" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/en/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/privacy" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/privacy" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/privacy" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/tr/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/privacy" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/privacy" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/privacy" />
+  </url>
+  <url>
+    <loc>https://www.moveandmute.com/es/privacy</loc>
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.moveandmute.com/tr/privacy" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.moveandmute.com/en/privacy" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.moveandmute.com/es/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.moveandmute.com/en/privacy" />
+  </url>
+</urlset>

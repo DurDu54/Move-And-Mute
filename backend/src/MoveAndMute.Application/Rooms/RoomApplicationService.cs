@@ -41,6 +41,8 @@ public sealed class RoomApplicationService(
     {
         if (ownerGuestSessionId == Guid.Empty)
             throw new RoomRuleViolationException("Guest session is required.");
+        if (command.ImagePreset is not ("forest" or "coast" or "garden"))
+            throw new RoomRuleViolationException("Create the room before uploading its custom image.");
 
         PuzzleRoom room;
         do
@@ -86,6 +88,14 @@ public sealed class RoomApplicationService(
         if (room.FindMember(guestSessionId) is null)
             throw new RoomRuleViolationException("This guest is not a member of the room.");
         return ToSnapshot(room);
+    }
+
+    public async Task<Guid> GetRoomIdForOwnerAsync(string code, Guid guestSessionId, CancellationToken cancellationToken)
+    {
+        var room = await RequireRoomAsync(code, cancellationToken);
+        if (room.FindMember(guestSessionId) is not { IsOwner: true, IsConnected: true })
+            throw new RoomRuleViolationException("Only the connected room owner can manage puzzle images.");
+        return room.Id;
     }
 
     public async Task<RoomMemberResult> ResumeAsync(string code, Guid guestSessionId, CancellationToken cancellationToken)
@@ -269,6 +279,7 @@ public sealed class RoomApplicationService(
         CancellationToken cancellationToken)
     {
         var room = await RequireRoomAsync(code, cancellationToken);
+        await ValidatePuzzleImageAsync(room.Id, imagePreset, cancellationToken);
         room.UpdateNextPuzzleSettings(ownerGuestSessionId, geometry, pieceCount, showPlacementGuides,
             imagePreset, timeProvider.GetUtcNow());
         await rooms.SaveChangesAsync(cancellationToken);
@@ -279,10 +290,35 @@ public sealed class RoomApplicationService(
         string code, Guid ownerGuestSessionId, CancellationToken cancellationToken)
     {
         var room = await RequireRoomAsync(code, cancellationToken);
+        await ValidatePuzzleImageAsync(room.Id, room.NextPuzzleImagePreset, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var board = await RequirePuzzleAsync(room.Id, cancellationToken);
-        if (!board.IsComplete)
-            throw new PuzzleRuleViolationException("The current puzzle must be complete before starting the next one.");
+        room.StartNextPuzzle(ownerGuestSessionId, now);
+        board.Reset(room.Geometry, room.PieceCount, now);
+        await rooms.SaveChangesAsync(cancellationToken);
+        var owner = room.FindMember(ownerGuestSessionId)!;
+        return new RoomMemberResult(ToSnapshot(room), ToPuzzleSnapshot(board), owner.Id, true);
+    }
+
+    private async Task ValidatePuzzleImageAsync(Guid roomId, string imagePreset, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(imagePreset))
+            throw new RoomRuleViolationException("A puzzle image is required.");
+        imagePreset = imagePreset.Trim();
+        if (imagePreset.StartsWith("upload-", StringComparison.Ordinal) &&
+            !await rooms.PuzzleImageBelongsToRoomAsync(roomId, imagePreset, cancellationToken))
+            throw new RoomRuleViolationException("The uploaded puzzle image is not available in this room.");
+    }
+
+    public async Task<RoomMemberResult> ConfigureAndStartPuzzleAsync(
+        string code, Guid ownerGuestSessionId, PuzzleGeometry geometry, int pieceCount,
+        bool showPlacementGuides, string imagePreset, CancellationToken cancellationToken)
+    {
+        var room = await RequireRoomAsync(code, cancellationToken);
+        await ValidatePuzzleImageAsync(room.Id, imagePreset, cancellationToken);
+        var board = await RequirePuzzleAsync(room.Id, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        room.UpdateNextPuzzleSettings(ownerGuestSessionId, geometry, pieceCount, showPlacementGuides, imagePreset, now);
         room.StartNextPuzzle(ownerGuestSessionId, now);
         board.Reset(room.Geometry, room.PieceCount, now);
         await rooms.SaveChangesAsync(cancellationToken);

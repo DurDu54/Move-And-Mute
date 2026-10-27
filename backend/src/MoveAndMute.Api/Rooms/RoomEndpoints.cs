@@ -3,6 +3,7 @@ using MoveAndMute.Domain.Rooms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using MoveAndMute.Api.Hubs;
+using MoveAndMute.Api.Traffic;
 
 namespace MoveAndMute.Api.Rooms;
 
@@ -16,6 +17,11 @@ public sealed record CreateRoomRequest(
     bool ShowPlacementGuides,
     string ImagePreset,
     string OwnerDisplayName);
+public sealed record SetInitialPuzzleSettingsRequest(
+    PuzzleGeometry Geometry,
+    int PieceCount,
+    bool ShowPlacementGuides,
+    string ImagePreset);
 
 public static class RoomEndpoints
 {
@@ -40,6 +46,7 @@ public static class RoomEndpoints
         rooms.MapGet("/{code}/puzzle", GetPuzzleSnapshotAsync);
         rooms.MapDelete("/{code}/members/{memberId:guid}", RemoveMemberAsync);
         rooms.MapGet("/{code}/rejoin-status", GetRejoinStatusAsync);
+        rooms.MapPut("/{code}/puzzle/settings", SetInitialPuzzleSettingsAsync);
         return endpoints;
     }
 
@@ -56,10 +63,32 @@ public static class RoomEndpoints
             var credential = await service.CreateGuestSessionAsync(cancellationToken);
             guestId = credential.GuestSessionId;
             SetGuestCookie(context, credential.RawToken);
+            context.Items[TrafficLogItems.GuestTokenHash] = TrafficLogItems.HashGuestToken(credential.RawToken);
         }
+        context.Items[TrafficLogItems.Nickname] = TrafficLogItems.NormalizeNickname(request.OwnerDisplayName);
 
         var result = await service.CreateRoomAsync(command, guestId.Value, cancellationToken);
         return Results.Created($"/api/rooms/{result.Room.Code}", result);
+    }
+
+    private static async Task<IResult> SetInitialPuzzleSettingsAsync(
+        string code,
+        SetInitialPuzzleSettingsRequest request,
+        HttpContext context,
+        IServiceScopeFactory scopeFactory,
+        IHubContext<PuzzleRoomHub> hub,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<RoomApplicationService>();
+        var guestId = await service.FindGuestSessionIdAsync(context.Request.Cookies[GuestCookieName], cancellationToken);
+        if (guestId is null) return Results.Unauthorized();
+
+        var result = await service.ConfigureAndStartPuzzleAsync(code, guestId.Value, request.Geometry, request.PieceCount,
+            request.ShowPlacementGuides, request.ImagePreset, cancellationToken);
+        await hub.Clients.Group(PuzzleRoomHub.GroupName(code)).SendAsync("RoomUpdated", result.Room, cancellationToken);
+        await hub.Clients.Group(PuzzleRoomHub.GroupName(code)).SendAsync("PuzzleSnapshot", result.Puzzle, cancellationToken);
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> JoinAsync(
@@ -85,8 +114,10 @@ public static class RoomEndpoints
                     token = credential.RawToken;
                     guestId = credential.GuestSessionId;
                     SetGuestCookie(context, token);
+                    context.Items[TrafficLogItems.GuestTokenHash] = TrafficLogItems.HashGuestToken(token);
                 }
 
+                context.Items[TrafficLogItems.Nickname] = TrafficLogItems.NormalizeNickname(request.DisplayName);
                 var joinAttempt = await service.JoinAsync(code, guestId.Value, request.DisplayName, cancellationToken);
                 if (joinAttempt.Room is { } snapshot)
                     await hub.Clients.Group(PuzzleRoomHub.GroupName(code)).SendAsync("RoomUpdated", snapshot, cancellationToken);
@@ -189,6 +220,7 @@ public static class RoomEndpoints
 
     public static void SetGuestCookie(HttpContext context, string token)
     {
+        context.Items[TrafficLogItems.GuestTokenHash] = TrafficLogItems.HashGuestToken(token);
         var options = GuestCookieOptions;
         if (context.Request.IsHttps) context.Response.Cookies.Append(GuestCookieName, token, options);
         else

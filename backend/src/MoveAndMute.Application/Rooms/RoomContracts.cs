@@ -62,6 +62,7 @@ public interface IRoomStore
 {
     Task<PuzzleRoom?> FindByCodeAsync(string code, CancellationToken cancellationToken);
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken);
+    Task<bool> PuzzleImageBelongsToRoomAsync(Guid roomId, string imagePreset, CancellationToken cancellationToken);
     Task AddAsync(PuzzleRoom room, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<PuzzleRoom>> FindLifecycleCandidatesAsync(DateTimeOffset now, CancellationToken cancellationToken);

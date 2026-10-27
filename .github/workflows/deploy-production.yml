@@ -63,7 +63,9 @@ jobs:
             ${{ env.IMAGE_PREFIX }}/moveandmute-web:latest
 
   deploy:
-    if: github.ref == 'refs/heads/main'
+    # Do not write production user data until operations has verified and
+    # documented the Türkiye-only storage and request path.
+    if: github.ref == 'refs/heads/main' && vars.MOVEANDMUTE_DATA_RESIDENCY_CONFIRMED == 'true'
     needs: build-and-push
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh trusted Cloudflare proxy ranges for Move & Mute Nginx
+Wants=network-online.target
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/moveandmute-update-cloudflare-realip

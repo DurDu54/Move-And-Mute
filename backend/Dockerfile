@@ -14,6 +14,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS api
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 COPY --from=api-publish /app/publish ./
+RUN mkdir -p /app/uploads/puzzles && chown -R $APP_UID:$APP_UID /app/uploads
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "MoveAndMute.Api.dll"]
