@@ -16,7 +16,7 @@ import type { PuzzleDrop, PuzzlePiece, PuzzleSnapshot } from '~/types/puzzle'
 
 type RemoteDrag = { x: number; y: number; isOnBoard: boolean; sequence: number }
 const props = defineProps<{
-  snapshot: PuzzleSnapshot; scene: string; guides: boolean; showReference: boolean; trayOpen: boolean; zoom: number
+  expanded?: boolean; snapshot: PuzzleSnapshot; scene: string; guides: boolean; showReference: boolean; trayOpen: boolean; zoom: number
   remoteDrags: Record<number, RemoteDrag>
   beginDrag: (pieceIndex: number) => Promise<string>
   updateDrag: (pieceIndex: number, operationId: string, x: number, y: number, isOnBoard: boolean) => void
@@ -53,7 +53,7 @@ onMounted(async () => {
   resize(); await loadScene(); draw()
 })
 watch(() => [props.snapshot.stateVersion, props.snapshot.geometrySeed, props.snapshot.pieces.length], draw)
-watch(() => [props.guides, props.zoom], resize)
+watch(() => [props.guides, props.zoom, props.expanded], resize, { flush: 'post' })
 watch(() => [props.scene, props.snapshot.geometry, props.snapshot.geometrySeed, props.snapshot.pieceCount], async () => { await loadScene(); resize() })
 watch(() => props.remoteDrags, applyRemoteDrags, { deep: true })
 watch(() => props.trayOpen, () => { trayPage = 0; resize() })
@@ -98,14 +98,14 @@ function loadLibraryPieces() {
 function resize() {
   if (!stage || !host.value) return
   const width = Math.max(280, host.value.clientWidth)
-  const isFullscreen = document.fullscreenElement?.contains(host.value) ?? false
+  const isFullscreen = props.expanded || (document.fullscreenElement?.contains(host.value) ?? false)
   const stageHeight = isFullscreen
-    ? Math.max(180, window.innerHeight)
+    ? Math.max(1, host.value.clientHeight)
     : width <= 760
       ? Math.max(360, Math.min(560, window.innerHeight * .62, width * .62))
       : Math.max(180, Math.min(680, window.innerHeight * .74, width * .62))
   const trayHeight = props.trayOpen
-    ? (isFullscreen ? Math.min(160, stageHeight * .22) : Math.min(150, Math.max(0, stageHeight - 180)))
+    ? Math.min(150, Math.max(0, stageHeight - (isFullscreen ? 120 : 180)))
     : 0
   // Keep the canvas footprint stable while the tray is toggled. Only its
   // internal play area changes, so the room/sidebar do not jump vertically.

@@ -1,5 +1,5 @@
 <template>
-  <div class="room-app">
+  <div class="room-app" :style="viewportStyle">
     <SiteHeader :room-code="code" @more="activePanel = 'details'" />
 
     <main v-if="requiresJoin" class="room-entry page-shell">
@@ -44,8 +44,8 @@
         <section class="room-workspace">
           <div class="board-card card-muted">
             <div class="board-toolbar"><span>▦　{{ roomState.showPlacementGuides ? t('room.guidesOpen') : t('room.guidesOff') }}</span><div class="board-toolbar-actions"><button v-if="canManageRoom" type="button" @click="openRules">⚙　{{ t('room.gameRules') }}</button><button v-if="canManageRoom" type="button" @click="togglePieceTray">{{ roomState.isPieceTrayOpen ? t('room.hideTray') : t('room.showTray') }}</button><button class="view-reference-button" type="button" @click="showReference = !showReference"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span>{{ showReference ? t('room.hideReference') : t('room.viewReference') }}</span></button><button class="expand-button" type="button" :aria-label="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" :title="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div>
-            <div class="board-frame" ref="boardFrame">
-              <PuzzleBoardCanvas :snapshot="puzzleState" :scene="puzzleImageSource" :guides="roomState.showPlacementGuides" :show-reference="showReference" :tray-open="roomState.isPieceTrayOpen" :zoom="zoom" :remote-drags="remoteDrags" :begin-drag="beginPieceDrag" :update-drag="updatePieceDrag" :end-drag="endPieceDrag" :alt="t('room.puzzleBoardAlt')" :reference-alt="t('room.referenceImage')" :image-load-error-label="t('room.imageLoadError')" :retry-image-label="t('room.retryImage')" :close-reference-label="t('shared.close')" @close-reference="showReference = false" @error="connectionError = $event" />
+            <div class="board-frame" :class="{ 'board-expanded': isExpanded }" ref="boardFrame">
+              <PuzzleBoardCanvas :expanded="isFullscreen" :snapshot="puzzleState" :scene="puzzleImageSource" :guides="roomState.showPlacementGuides" :show-reference="showReference" :tray-open="roomState.isPieceTrayOpen" :zoom="zoom" :remote-drags="remoteDrags" :begin-drag="beginPieceDrag" :update-drag="updatePieceDrag" :end-drag="endPieceDrag" :alt="t('room.puzzleBoardAlt')" :reference-alt="t('room.referenceImage')" :image-load-error-label="t('room.imageLoadError')" :retry-image-label="t('room.retryImage')" :close-reference-label="t('shared.close')" @close-reference="showReference = false" @error="connectionError = $event" />
               <button v-if="isFullscreen" class="fullscreen-exit" type="button" :aria-label="t('room.exitFullscreen')" :title="t('room.exitFullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
             <div class="board-footer"><div class="zoom-control"><button type="button" :aria-label="t('room.zoomOut')" :disabled="zoom <= (roomState.isPieceTrayOpen ? 100 : 60)" @click="zoom = Math.max(roomState.isPieceTrayOpen ? 100 : 60, zoom - 10)">−</button><span class="zoom-value">%{{ zoom }}</span><button type="button" :aria-label="t('room.zoomIn')" :disabled="zoom >= 160" @click="zoom = Math.min(160, zoom + 10)">＋</button><button class="fullscreen-control" type="button" :aria-label="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" :title="isFullscreen ? t('room.exitFullscreen') : t('room.fullscreen')" @click="toggleFullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3"/></svg></button></div></div>
@@ -356,12 +356,19 @@ const rulesError = ref('')
 const isSavingRules = ref(false)
 const isStartPuzzleConfirmationOpen = ref(false)
 const showReference = ref(false)
-const isFullscreen = ref(false)
+const viewportStyle = useRoomViewport()
+const nativeFullscreen = ref(false)
+const isExpanded = ref(false)
+const isFullscreen = computed(() => nativeFullscreen.value || isExpanded.value)
 const zoom = ref(100)
 watch(() => roomState.value?.isPieceTrayOpen, (isOpen, wasOpen) => {
   if (wasOpen !== undefined && isOpen !== wasOpen) zoom.value = 100
 })
 const boardFrame = ref<HTMLElement>()
+watch(boardFrame, (frame) => {
+  // Completion or removal from the room can unmount an expanded board.
+  if (!frame) isExpanded.value = false
+})
 const connectionState = ref<'current' | 'offline' | 'reconnecting' | 'syncing'>('syncing')
 const roomLocale = computed(() => route.path.startsWith('/oda/') ? 'tr' : route.path.startsWith('/sala/') ? 'es' : 'en')
 const connectionLabel = computed(() => connectionState.value === 'current' ? t('room.connected') : connectionState.value === 'offline' ? t('room.offline') : connectionState.value === 'reconnecting' ? t('room.reconnecting') : t('room.syncing'))
@@ -382,7 +389,7 @@ useSeoMeta({
 
 const runtimeConfig = useRuntimeConfig()
 useHead(() => ({
-  htmlAttrs: { lang: socialLocales[roomLocale.value].language, dir: 'ltr' },
+  htmlAttrs: { lang: socialLocales[roomLocale.value].language, dir: 'ltr', class: { 'room-overlay-open': !!activePanel.value || isExpanded.value } },
   meta: createSocialPreviewMeta({
     title: t('seo.roomShareTitle'),
     description: t('seo.roomShareDescription'),
@@ -394,6 +401,7 @@ useHead(() => ({
 
 onMounted(async () => {
   document.addEventListener('fullscreenchange', syncFullscreenState)
+  document.addEventListener('keydown', exitExpandedOnEscape)
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshAudioInputs)
   void refreshAudioInputs()
   guestPreferences.load()
@@ -406,6 +414,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('fullscreenchange', syncFullscreenState)
+  document.removeEventListener('keydown', exitExpandedOnEscape)
   navigator.mediaDevices?.removeEventListener?.('devicechange', refreshAudioInputs)
   if (rejoinPollTimer) clearTimeout(rejoinPollTimer)
   if (nextPuzzleImagePreviewUrl.value.startsWith('blob:')) URL.revokeObjectURL(nextPuzzleImagePreviewUrl.value)
@@ -1205,15 +1214,27 @@ async function retryConnection() {
 
 async function toggleFullscreen() {
   if (!boardFrame.value) return
-  if (!document.fullscreenElement) await boardFrame.value.requestFullscreen?.()
-  else await document.exitFullscreen?.()
-  syncFullscreenState()
+  if (isExpanded.value) { isExpanded.value = false; return }
+  if (document.fullscreenElement) { await document.exitFullscreen(); return }
+  if (boardFrame.value.requestFullscreen && document.fullscreenEnabled) {
+    try {
+      await boardFrame.value.requestFullscreen()
+      syncFullscreenState()
+      return
+    } catch {
+      // Some mobile browsers expose the API but reject fullscreen for elements.
+    }
+  }
+  isExpanded.value = true
 }
-function syncFullscreenState() { isFullscreen.value = document.fullscreenElement === boardFrame.value }
+function syncFullscreenState() { nativeFullscreen.value = document.fullscreenElement === boardFrame.value }
+function exitExpandedOnEscape(event: KeyboardEvent) {
+  if (event.key === 'Escape') isExpanded.value = false
+}
 </script>
 
 <style scoped>
-.room-app { min-height: 100vh; padding-bottom: 0; }
+.room-app { min-height: 100dvh; padding-bottom: 0; }
 .room-entry { min-height: calc(100svh - 72px); display: grid; justify-items: center; align-content: start; padding-top: clamp(64px, 12vh, 128px); }
 .room-entry-card { width: min(100%, 500px); padding: clamp(24px, 4vw, 36px); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 16px 48px #26342c0c; }
 .room-entry-card h1 { margin: 9px 0 10px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -.035em; }
@@ -1259,9 +1280,10 @@ function syncFullscreenState() { isFullscreen.value = document.fullscreenElement
 .zoom-control .zoom-value { min-width: 48px; color: var(--ink); text-align: center; font-variant-numeric: tabular-nums; }
 .zoom-control .fullscreen-control { width: 42px; height: 40px; margin-left: 3px; border-radius: 9px; background: var(--green); color: white; }
 .zoom-control .fullscreen-control:hover { background: #355b47; }
-.board-frame:fullscreen { width: 100vw; height: 100vh; max-width: none; display: flex; align-items: center; justify-content: center; border-radius: 0; background: var(--surface-muted); }
-.board-frame:fullscreen :deep(.puzzle-canvas-shell) { width: 100%; max-width: none; height: 100%; margin: 0; }
-.board-frame:fullscreen :deep(.puzzle-canvas-host) { height: 100%; border-radius: 0; }
+.board-frame:is(:fullscreen, .board-expanded) { width: 100%; height: 100dvh; max-width: none; display: flex; align-items: center; justify-content: center; border-radius: 0; background: var(--surface-muted); }
+.board-frame:is(:fullscreen, .board-expanded) :deep(.puzzle-canvas-shell) { width: 100%; max-width: none; height: 100%; margin: 0; }
+.board-frame:is(:fullscreen, .board-expanded) :deep(.puzzle-canvas-host) { height: 100%; border-radius: 0; }
+.board-frame.board-expanded { position: fixed; z-index: 40; inset: var(--room-viewport-top, 0px) 0 auto; height: var(--room-viewport-height, 100dvh); }
 .fullscreen-exit { position: absolute; z-index: 10; top: max(14px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left)); width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid #ffffff70; border-radius: 14px; background: #203129d9; color: #fff; box-shadow: 0 4px 16px #0003; cursor: pointer; }
 .fullscreen-exit svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .pieces-card { margin-top: 14px; padding: 14px 16px 12px; }
@@ -1326,8 +1348,8 @@ function syncFullscreenState() { isFullscreen.value = document.fullscreenElement
 .chat-form button:disabled { opacity: .4; cursor: not-allowed; }
 .report-link { margin-top: 13px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; cursor: pointer; }
 .mobile-room-nav { display: none; }
-.modal-backdrop { position: fixed; z-index: 20; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; background: #1f2a2380; }
-.room-drawer { width: min(100%, 470px); box-sizing: border-box; max-height: min(86vh, 780px); overflow: auto; padding: 20px 22px 24px; border-radius: 21px; background: var(--surface); box-shadow: 0 20px 70px #10201535; }
+.modal-backdrop { position: fixed; z-index: 20; inset: var(--room-viewport-top, 0px) 0 auto; height: var(--room-viewport-height, 100dvh); container: room-viewport / size; display: flex; align-items: center; justify-content: center; padding: 24px; background: #1f2a2380; }
+.room-drawer { width: min(100%, 470px); box-sizing: border-box; max-height: min(100%, 780px); overflow: auto; padding: 20px 22px 24px; border-radius: 21px; background: var(--surface); box-shadow: 0 20px 70px #10201535; }
 .rules-drawer { width: min(100%, 510px); }
 .rules-drawer .drawer-header { align-items: flex-start; }
 .rules-drawer .drawer-header h2 { margin: 0 0 6px; }
@@ -1362,20 +1384,26 @@ function syncFullscreenState() { isFullscreen.value = document.fullscreenElement
 .drawer-header h2 { margin: 0; font-size: 20px; }.drawer-header button { border: 0; background: transparent; font-size: 25px; cursor: pointer; }
 .voice-status { display: grid; gap: 6px; margin-bottom: 14px; padding: 14px; border-radius: 13px; background: var(--surface-muted); color: var(--muted); font-size: 13px; }.voice-status.active { background: var(--green-soft); color: var(--green); }.voice-status small { padding-left: 26px; font-size: 11px; }
 .drawer-actions { display: flex; gap: 8px; margin-bottom: 12px; }.drawer-actions > * { flex: 1; font-size: 12px; }
-.chat-drawer { display: flex; flex-direction: column; height: min(78dvh, 680px); min-height: 0; max-height: calc(100dvh - 16px); overflow: hidden; }
+.chat-drawer { display: flex; flex-direction: column; height: min(78dvh, 680px); min-height: 0; max-height: 100%; overflow-y: auto; }
 .chat-drawer .drawer-header, .chat-drawer .voice-status, .chat-drawer .drawer-actions, .chat-drawer .chat-error, .chat-drawer .chat-form { flex: 0 0 auto; }
 .drawer-chat-list { display: grid; flex: 1 1 auto; align-content: start; gap: 9px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 12px 0; }
 .details-drawer h3 { margin: 18px 0 6px; font-size: 17px; }.details-drawer > .muted { margin: 0 0 16px; font-size: 12px; line-height: 1.5; }
 .details-drawer .player-list { margin: 19px 0; }.drawer-voice { padding-top: 18px; border-top: 1px solid var(--line); }.drawer-voice h3 { margin: 0 0 5px; }.drawer-voice p { font-size: 12px; }
 .drawer-bottom-actions { display: flex; justify-content: space-between; margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--line); font-size: 12px; }.drawer-bottom-actions button, .drawer-bottom-actions a { border: 0; background: transparent; color: var(--muted); cursor: pointer; }
-.report-modal { position: relative; width: min(100%, 490px); max-height: 90vh; overflow: auto; padding: 28px; box-shadow: 0 20px 70px #10201535; }.report-modal h2 { margin: 0 32px 10px 0; font-size: 23px; }.report-modal > p { color: var(--muted); font-size: 13px; line-height: 1.5; }.report-close { position: absolute; top: 19px; right: 20px; border: 0; background: transparent; color: var(--muted); font-size: 25px; cursor: pointer; }
+.report-modal { position: relative; width: min(100%, 490px); max-height: 100%; overflow: auto; padding: 28px; box-shadow: 0 20px 70px #10201535; }.report-modal h2 { margin: 0 32px 10px 0; font-size: 23px; }.report-modal > p { color: var(--muted); font-size: 13px; line-height: 1.5; }.report-close { position: absolute; top: 19px; right: 20px; border: 0; background: transparent; color: var(--muted); font-size: 25px; cursor: pointer; }
 .report-modal fieldset { display: grid; gap: 9px; margin: 20px 0; padding: 0; border: 0; }.report-modal legend { margin-bottom: 9px; font-size: 13px; font-weight: 650; }.report-option { width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); text-align: left; font-size: 12px; cursor: pointer; }.report-option.selected { border-color: var(--green); background: var(--green-soft); font-weight: 650; }.report-reasons { display: grid; gap: 9px; margin: 18px 0; }.report-textarea { width: 100%; min-height: 96px; margin-bottom: 15px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #f8f7f2; resize: vertical; }.report-success { width: 58px; height: 58px; display: grid; place-items: center; margin-bottom: 18px; border-radius: 17px; background: var(--green-soft); color: var(--green); font-size: 26px; }.report-summary { display: grid; gap: 6px; margin: 18px 0; padding: 16px; border-radius: 13px; background: var(--surface-muted); font-size: 12px; }.report-summary span { color: var(--muted); }
 .connection-banner { position: fixed; z-index: 30; right: 18px; bottom: 18px; width: min(410px, calc(100vw - 36px)); display: grid; gap: 10px; padding: 18px; border: 1px solid #e8d9b9; border-radius: 17px; background: var(--surface); box-shadow: 0 12px 40px #25372c28; }.connection-banner strong { font-size: 15px; }.connection-banner span { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .completion-page { padding-top: 30px; }.completion-sync { margin-bottom: 34px; color: var(--green); text-align: right; font-size: 12px; }.completion-page > .eyebrow { margin: 0 0 14px; }.completion-page > h1 { margin: 0; font-size: clamp(40px, 5vw, 58px); }.completion-layout { display: grid; grid-template-columns: 1.7fr .8fr; gap: 26px; margin-top: 30px; }.completion-art { padding: 20px; }.completion-art p { margin: 16px 0 0; color: var(--muted); text-align: center; font-size: 12px; }.completion-card { padding: 24px; }.completion-card h2 { margin: 0 0 19px; font-size: 18px; }.completion-progress { display: flex; justify-content: space-between; font-size: 12px; }.completion-progress strong { color: var(--green); }.completion-card .progress-track { margin: 10px 0 20px; }.completion-card .player-list { margin: 19px 0; }.completion-card > .muted { margin: 16px 0; font-size: 12px; line-height: 1.5; }.completion-card .btn + .btn { margin-top: 10px; }
 .connection-banner .btn { min-height: 42px; }
 @media (max-width: 1050px) { .room-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; }.sidebar-section { padding: 14px; }.room-progress-summary { min-width: 300px; gap: 10px; }.progress-info { width: 170px; } }
 @media (max-width: 760px) {
-  .room-app { padding-bottom: 76px; }.room-entry { min-height: calc(100svh - 64px); padding: 42px 18px 30px; }.room-entry-card { padding: 24px 20px; border-radius: 19px; }.room-page { width: 100%; padding: 15px 0 0; }.room-heading { display: block; padding: 0 16px; }.room-heading h1 { font-size: 18px; }.room-heading p { font-size: 11px; }.room-progress-summary { min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 12px; margin-top: 14px; }.progress-info { width: auto; }.prototype-banner { margin: 12px 16px; font-size: 10px; }.room-main { display: block; }.room-sidebar { display: none; }.board-card { padding: 11px 13px; border-radius: 0; }.board-toolbar { align-items: flex-start; font-size: 10px; }.board-toolbar-actions { max-width: 78%; gap: 8px 10px !important; }.board-toolbar div { gap: 8px; }.board-frame { width: 100%; }.board-art { aspect-ratio: 1.1; }.board-grid { background-size: 10% 12.5%; }.placed-piece { width: 10%; height: 12.5%; }.board-footer { min-height: 48px; }.zoom-control { gap: 4px; }.zoom-control button { width: 33px; height: 34px; }.zoom-control .fullscreen-control { width: 40px; height: 38px; }.pieces-card { margin-top: 10px; padding: 13px 15px; border-radius: 18px; }.pieces-strip { min-height: 91px; gap: 9px; }.tray-piece { min-width: 62px; height: 75px; }.mobile-room-nav { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; height: 68px; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; border-top: 1px solid var(--line); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }.mobile-room-nav button { display: grid; justify-items: center; gap: 3px; border: 0; background: transparent; font-size: 17px; cursor: pointer; }.mobile-room-nav span { font-size: 10px; font-weight: 650; }.voice-section-heading { align-items: flex-start; flex-direction: column; }.voice-section-heading > .voice-controls { width: 100%; }.voice-section-heading .voice-control-actions { justify-content: flex-start; }.modal-backdrop { align-items: flex-end; padding: 0; }.room-drawer { width: 100%; max-height: 88vh; padding: 11px 22px max(24px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }.drawer-grabber { display: block; }.chat-drawer { min-height: min(78vh, 680px); max-height: calc(100dvh - 16px); }.drawer-chat-list { max-height: none; overflow-y: auto; }.report-modal { width: 100%; max-height: 94vh; padding: 24px 20px max(22px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }.completion-page { padding: 20px 16px; }.completion-sync { margin-bottom: 23px; }.completion-layout { grid-template-columns: 1fr; gap: 15px; margin-top: 20px; }.completion-art { padding: 12px; }.completion-art .puzzle-art { aspect-ratio: 1.15; }.completion-card { padding: 20px; }
+  .room-app { padding-bottom: 76px; }.room-entry { min-height: calc(100svh - 64px); padding: 42px 18px 30px; }.room-entry-card { padding: 24px 20px; border-radius: 19px; }.room-page { width: 100%; padding: 15px 0 0; }.room-heading { display: block; padding: 0 16px; }.room-heading h1 { font-size: 18px; }.room-heading p { font-size: 11px; }.room-progress-summary { min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 12px; margin-top: 14px; }.progress-info { width: auto; }.prototype-banner { margin: 12px 16px; font-size: 10px; }.room-main { display: block; }.room-sidebar { display: none; }.board-card { padding: 11px 13px; border-radius: 0; }.board-toolbar { align-items: flex-start; font-size: 10px; }.board-toolbar-actions { max-width: 78%; gap: 8px 10px !important; }.board-toolbar div { gap: 8px; }.board-frame { width: 100%; }.board-art { aspect-ratio: 1.1; }.board-grid { background-size: 10% 12.5%; }.placed-piece { width: 10%; height: 12.5%; }.board-footer { min-height: 48px; }.zoom-control { gap: 4px; }.zoom-control button { width: 33px; height: 34px; }.zoom-control .fullscreen-control { width: 40px; height: 38px; }.pieces-card { margin-top: 10px; padding: 13px 15px; border-radius: 18px; }.pieces-strip { min-height: 91px; gap: 9px; }.tray-piece { min-width: 62px; height: 75px; }.mobile-room-nav { position: fixed; z-index: 10; right: 0; bottom: 0; left: 0; height: 68px; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; border-top: 1px solid var(--line); background: var(--surface); padding-bottom: env(safe-area-inset-bottom); }.mobile-room-nav button { display: grid; justify-items: center; gap: 3px; border: 0; background: transparent; font-size: 17px; cursor: pointer; }.mobile-room-nav span { font-size: 10px; font-weight: 650; }.voice-section-heading { align-items: flex-start; flex-direction: column; }.voice-section-heading > .voice-controls { width: 100%; }.voice-section-heading .voice-control-actions { justify-content: flex-start; }.modal-backdrop { align-items: flex-end; padding: 0; }.room-drawer { width: 100%; max-height: calc(100% - 8px); padding: 11px 22px max(24px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }.drawer-grabber { display: block; }.chat-drawer { min-height: 0; max-height: calc(100% - 8px); }.drawer-chat-list { max-height: none; overflow-y: auto; }.report-modal { width: 100%; max-height: calc(100% - 8px); padding: 24px 20px max(22px, env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }.completion-page { padding: 20px 16px; }.completion-sync { margin-bottom: 23px; }.completion-layout { grid-template-columns: 1fr; gap: 15px; margin-top: 20px; }.completion-art { padding: 12px; }.completion-art .puzzle-art { aspect-ratio: 1.15; }.completion-card { padding: 20px; }
+}
+/* Keep the composer and close control reachable above a tall keyboard. */
+@container room-viewport (max-height: 440px) {
+  .chat-drawer .voice-status, .chat-drawer > .btn { display: none; }
+  .chat-drawer .drawer-header { margin-bottom: 4px; }
+  .chat-drawer { padding-top: 10px; padding-bottom: 10px; }
 }
 </style>
 

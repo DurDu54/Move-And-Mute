@@ -14,6 +14,7 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   app: {
     head: {
+      viewport: 'width=device-width, initial-scale=1, interactive-widget=resizes-content',
       // Keep the browser's automatic safe-area insets for both web and installed
       // windows. Edge-to-edge cover would also require auditing room overlays.
       meta: [
