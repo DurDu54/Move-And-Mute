@@ -21,7 +21,7 @@ const props = defineProps<{
   beginDrag: (pieceIndex: number) => Promise<string>
   updateDrag: (pieceIndex: number, operationId: string, x: number, y: number, isOnBoard: boolean) => void
   endDrag: (pieceIndex: number, operationId: string, x: number, y: number, isOnBoard: boolean) => Promise<PuzzleDrop>
-  alt: string; referenceAlt: string; closeReferenceLabel: string; imageLoadErrorLabel: string; retryImageLabel: string
+  alt: string; referenceAlt: string; closeReferenceLabel: string; imageLoadErrorLabel: string; retryImageLabel: string; moveRejectedLabel: string
 }>()
 const emit = defineEmits<{ error: [message: string]; closeReference: [] }>()
 const host = ref<HTMLDivElement>()
@@ -38,16 +38,31 @@ const libraryPieceGeometry = new Map<number, LibraryPieceGeometry>()
 let sceneLoadVersion = 0
 let resizeObserver: ResizeObserver | undefined, viewScale = 1, offsetX = 0, offsetY = 0, tableViewportHeight = 300
 let trayPage = 0
+let dragHeartbeat: ReturnType<typeof setInterval> | undefined
 let activeDrag: { pieceIndex: number; pointerId: number; operationId?: string; beginPromise: Promise<string>; node: Konva.Shape; offsetX: number; offsetY: number; liftOffsetY: number; lastUpdateAt: number; latest: { x: number; y: number; isOnBoard: boolean } } | undefined
+const pieceNodes = new Map<number, Konva.Shape>()
+const thumbnails = new Map<number, HTMLCanvasElement>()
+const visuals = new Map<number, { geometry: LibraryPieceGeometry; path: Path2D; bounds: { left: number; top: number; right: number; bottom: number } }>()
+let boardSignature = '', traySignature = ''
+let pendingDrop: typeof activeDrag
 let lastRemoteIds = new Set<number>()
+function resetVisuals() {
+  visuals.clear(); thumbnails.clear(); lastRemoteIds.clear(); boardSignature = ''; traySignature = ''
+  pieceLayer?.listening(true); trayLayer?.listening(true); dragLayer?.listening(true)
+  for (const node of pieceNodes.values()) node.destroy()
+  pieceNodes.clear(); trayLayer?.destroyChildren()
+}
 const sceneSources: Record<string, string> = { forest: '/images/puzzles/alpine-lake-hd.jpg', coast: '/images/puzzles/coast-hd.jpg', garden: '/images/puzzles/garden-hd.jpg' }
 
 onMounted(async () => {
   if (!host.value) return
   stage = new Konva.Stage({ container: host.value, width: 400, height: 300 })
-  boardLayer = new Konva.Layer(); boardGroup = new Konva.Group(); pieceLayer = new Konva.Layer(); dragLayer = new Konva.Layer(); trayLayer = new Konva.Layer()
+  boardLayer = new Konva.Layer({ listening: false }); boardGroup = new Konva.Group(); pieceLayer = new Konva.Layer(); dragLayer = new Konva.Layer(); trayLayer = new Konva.Layer()
   boardLayer.add(boardGroup); stage.add(boardLayer, pieceLayer, trayLayer, dragLayer)
-  stage.on('pointerdown', onPointerDown); stage.on('pointermove', onPointerMove); stage.on('pointerup pointerupoutside', onPointerUp)
+  for (const layer of [boardLayer, pieceLayer, trayLayer, dragLayer]) layer.getCanvas().setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+  stage.on('pointerdown', onPointerDown); stage.on('pointermove', onPointerMove); stage.on('pointerup pointerupoutside pointercancel', onPointerUp)
+  dragHeartbeat = setInterval(keepDragAlive, 2000)
+  host.value.addEventListener('lostpointercapture', onLostPointerCapture)
   document.addEventListener('fullscreenchange', resize)
   resizeObserver = new ResizeObserver(resize); resizeObserver.observe(host.value)
   resize(); await loadScene(); draw()
@@ -55,25 +70,27 @@ onMounted(async () => {
 watch(() => [props.snapshot.stateVersion, props.snapshot.geometrySeed, props.snapshot.pieces.length], draw)
 watch(() => [props.guides, props.zoom, props.expanded], resize, { flush: 'post' })
 watch(() => [props.scene, props.snapshot.geometry, props.snapshot.geometrySeed, props.snapshot.pieceCount], async () => { await loadScene(); resize() })
-watch(() => props.remoteDrags, applyRemoteDrags, { deep: true })
+watch(() => props.remoteDrags, applyRemoteDrags)
 watch(() => props.trayOpen, () => { trayPage = 0; resize() })
-onBeforeUnmount(() => { sceneLoadVersion++; document.removeEventListener('fullscreenchange', resize); resizeObserver?.disconnect(); stage?.destroy(); stage = undefined; sceneImage.value = undefined; scenePieceImage = undefined; libraryPieceGeometry.clear() })
+onBeforeUnmount(() => { clearInterval(dragHeartbeat); host.value?.removeEventListener('lostpointercapture', onLostPointerCapture); sceneLoadVersion++; document.removeEventListener('fullscreenchange', resize); resizeObserver?.disconnect(); stage?.destroy(); stage = undefined; sceneImage.value = undefined; scenePieceImage = undefined; libraryPieceGeometry.clear(); resetVisuals(); activeDrag = undefined; pendingDrop = undefined })
 
 async function loadScene() {
   if (!import.meta.client) return
   const requestedScene = props.scene, version = ++sceneLoadVersion
-  sceneImage.value = undefined; scenePieceImage = undefined; renderError.value = ''; draw()
+  sceneImage.value = undefined; scenePieceImage = undefined; renderError.value = ''; activeDrag = undefined; pendingDrop = undefined; resetVisuals(); draw()
   const image = new Image(), source = sceneSources[requestedScene] ?? requestedScene
   image.crossOrigin = 'anonymous'
   image.src = source
   try {
     await image.decode()
     if (version !== sceneLoadVersion || requestedScene !== props.scene) return
-    const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight
+    const canvas = document.createElement('canvas')
+    const ratio = Math.min(1, 2048 / Math.max(image.naturalWidth, image.naturalHeight))
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio)); canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio))
     const context = canvas.getContext('2d')
-    if (context) { context.filter = 'brightness(1.15) saturate(1.07) contrast(1.02)'; context.drawImage(image, 0, 0) }
+    if (context) { context.filter = 'brightness(1.15) saturate(1.07) contrast(1.02)'; context.drawImage(image, 0, 0, canvas.width, canvas.height) }
     sceneImage.value = image; scenePieceImage = canvas; renderError.value = ''
-    loadLibraryPieces()
+    loadLibraryPieces(); resetVisuals()
     if (version === sceneLoadVersion) draw()
   } catch { if (version === sceneLoadVersion) renderError.value = props.imageLoadErrorLabel }
 }
@@ -129,43 +146,75 @@ function resize() {
   }
   const pos = { x: offsetX, y: offsetY }
   for (const group of [boardGroup, pieceLayer]) { group?.position(pos); group?.scale({ x: viewScale, y: viewScale }) }
+  // A viewport/zoom/tray change must not change a held piece's world drop.
+  for (const drag of [activeDrag, pendingDrop]) {
+    if (!drag) continue
+    const position = { x: offsetX + drag.latest.x * viewScale, y: offsetY + drag.latest.y * viewScale }
+    drag.node.position(position); drag.node.scale({ x: viewScale, y: viewScale })
+    const pointer = stage.getPointerPosition()
+    if (drag === activeDrag && pointer) {
+      drag.offsetX = pointer.x - position.x
+      drag.offsetY = pointer.y - position.y - drag.liftOffsetY
+    }
+  }
   draw()
 }
 function draw() {
   if (!stage || !boardGroup || !boardLayer || !pieceLayer || !trayLayer || !dragLayer) return
   boardX = props.snapshot.boardX; boardY = props.snapshot.boardY
   boardWidth = props.snapshot.boardWidth; boardHeight = props.snapshot.boardHeight
-  boardGroup.destroyChildren(); pieceLayer.destroyChildren(); trayLayer.destroyChildren()
-  boardGroup.add(new Konva.Rect({ x: 0, y: 0, width: tableWidth, height: tableHeight, fill: '#e8e8df', listening: false }))
-  boardGroup.add(new Konva.Rect({ x: boardX, y: boardY, width: boardWidth, height: boardHeight, fill: '#f4f3ec', stroke: '#768579', strokeWidth: 2, listening: false }))
-  if (props.guides) boardGroup.add(new Konva.Shape({
-    x: boardX, y: boardY, width: boardWidth, height: boardHeight, listening: false,
-    sceneFunc(context) {
-      const raw = context._context
-      raw.save(); raw.strokeStyle = '#fff8'; raw.lineWidth = 1
-      for (const piece of props.snapshot.pieces) {
-        const geometry = visualGeometry(piece)
-        if (!geometry.path) continue
-        raw.stroke(new Path2D(geometry.path))
-      }
-      raw.restore()
-    },
-  }))
-  const visibleOnTable = props.snapshot.pieces.filter(piece => !props.trayOpen || piece.isOnBoard || piece.isPlaced)
-  for (const piece of visibleOnTable) {
-    if (props.remoteDrags[piece.pieceIndex]) continue
-    const shape = createPieceShape(piece, 1)
-    shape.position({ x: piece.x, y: piece.y }); shape.setAttr('pieceIndex', piece.pieceIndex); pieceLayer.add(shape)
+  const signature = `${props.snapshot.geometrySeed}:${boardX}:${boardY}:${boardWidth}:${boardHeight}:${props.guides}`
+  if (boardSignature !== signature) {
+    boardSignature = signature
+    boardGroup.destroyChildren()
+    boardGroup.add(new Konva.Rect({ x: 0, y: 0, width: tableWidth, height: tableHeight, fill: '#e8e8df', listening: false }))
+    boardGroup.add(new Konva.Rect({ x: boardX, y: boardY, width: boardWidth, height: boardHeight, fill: '#f4f3ec', stroke: '#768579', strokeWidth: 2, listening: false }))
+    if (props.guides) boardGroup.add(new Konva.Shape({
+      x: boardX, y: boardY, width: boardWidth, height: boardHeight, listening: false,
+      sceneFunc(context) {
+        const raw = context._context
+        raw.save(); raw.strokeStyle = '#fff8'; raw.lineWidth = 1
+        for (const piece of props.snapshot.pieces) {
+          raw.stroke(pieceVisual(piece).path)
+        }
+        raw.restore()
+      },
+    }))
   }
-  if (props.trayOpen) drawTray()
-  lastRemoteIds = new Set()
-  applyRemoteDrags(); stage.batchDraw()
+  if (!scenePieceImage) return
+  syncPieces()
+  syncTray()
+  applyRemoteDrags()
 }
+function syncPieces() {
+  if (!pieceLayer) return
+  for (const piece of props.snapshot.pieces) {
+    const id = piece.pieceIndex
+    if (activeDrag?.pieceIndex === id || pendingDrop?.pieceIndex === id || props.remoteDrags[id]) continue
+    const visible = !props.trayOpen || piece.isOnBoard || piece.isPlaced
+    let node = pieceNodes.get(id)
+    if (!visible) { if (node) { node.destroy(); pieceNodes.delete(id) }; continue }
+    if (node && node.getAttr('placed') !== piece.isPlaced) { node.destroy(); pieceNodes.delete(id); node = undefined }
+    if (!node) { node = createPieceShape(piece, 1); pieceNodes.set(id, node) }
+    if (node.getLayer() !== pieceLayer) node.moveTo(pieceLayer)
+    node.scale({ x: 1, y: 1 }); node.position({ x: piece.x, y: piece.y })
+  }
+}
+function syncTray() {
+  if (!stage || !trayLayer) return
+  const pieces = props.snapshot.pieces.filter(piece => !piece.isOnBoard && !piece.isPlaced)
+  const signature = `${props.trayOpen}:${trayPage}:${stage.width()}:${stage.height()}:${tableViewportHeight}:${pieces.map(piece => piece.pieceIndex).join(',')}`
+  if (signature === traySignature) return
+  traySignature = signature
+  trayLayer.destroyChildren()
+  if (props.trayOpen) drawTray()
+}
+
 function drawTray() {
   if (!stage || !trayLayer) return
   const width = stage.width(), y = tableViewportHeight, height = stage.height() - y
   const pieces = props.snapshot.pieces.filter(piece => !piece.isOnBoard && !piece.isPlaced)
-  const columns = 5, rows = 2, pageSize = columns * rows
+  const columns = Math.max(2, Math.min(5, Math.floor((width - 104) / 56))), rows = 2, pageSize = columns * rows
   const pages = Math.max(1, Math.ceil(pieces.length / pageSize))
   trayPage = Math.min(trayPage, pages - 1)
   trayLayer.add(new Konva.Rect({ x: 0, y, width, height, fill: '#e8e8df', listening: false }))
@@ -173,59 +222,62 @@ function drawTray() {
   const button = (x: number, symbol: string, action: string, disabled: boolean) => {
     const group = new Konva.Group({ x, y: y + 54, name: `tray-action-${action}` })
     group.setAttr('trayAction', action)
-    group.add(new Konva.Rect({ width: 32, height: 34, cornerRadius: 8, fill: '#fffdf7', stroke: '#d7d8cf', opacity: disabled ? .45 : 1 }))
-    group.add(new Konva.Text({ x: 0, y: 2, width: 32, height: 30, text: symbol, align: 'center', verticalAlign: 'middle', fontSize: 21, fill: '#34443a', listening: false }))
+    group.add(new Konva.Rect({ width: 44, height: 44, cornerRadius: 8, fill: '#fffdf7', stroke: '#d7d8cf', opacity: disabled ? .45 : 1 }))
+    group.add(new Konva.Text({ x: 0, y: 2, width: 44, height: 40, text: symbol, align: 'center', verticalAlign: 'middle', fontSize: 21, fill: '#34443a', listening: false }))
     trayLayer!.add(group)
   }
-  button(8, '‹', 'previous', trayPage === 0)
-  button(width - 40, '›', 'next', trayPage >= pages - 1)
+  button(2, '‹', 'previous', trayPage === 0)
+  button(width - 46, '›', 'next', trayPage >= pages - 1)
   trayLayer.add(new Konva.Text({ x: 42, y: y + 10, width: width - 84, height: 18,
     text: `${pieces.length} · ${trayPage + 1}/${pages}`, align: 'center', fontSize: 11, fill: '#66736a', listening: false }))
 
   const visible = pieces.slice(trayPage * pageSize, (trayPage + 1) * pageSize)
-  const slotWidth = (width - 92) / columns, rowHeight = 50
+  const slotWidth = (width - 104) / columns, rowHeight = 54
   visible.forEach((piece, index) => {
     const column = index % columns, row = Math.floor(index / columns)
     const icon = createTrayThumbnail(piece)
-    const image = new Konva.Image({ image: icon, x: 46 + slotWidth * (column + .5) - 30, y: y + 36 + rowHeight * (row + .5) - 30, width: 60, height: 60, shadowColor: '#17291f', shadowBlur: 4, shadowOpacity: .2 })
-    image.setAttr('pieceIndex', piece.pieceIndex); image.setAttr('inTray', true); image.name(`puzzle-piece piece-${piece.pieceIndex}`); trayLayer!.add(image)
+    const image = new Konva.Image({ image: icon, x: 52 + slotWidth * (column + .5) - 26, y: y + 34 + rowHeight * (row + .5) - 26, width: 52, height: 52, shadowColor: '#17291f', shadowBlur: 4, shadowOpacity: .2 })
+    image.visible(!props.remoteDrags[piece.pieceIndex] && activeDrag?.pieceIndex !== piece.pieceIndex && pendingDrop?.pieceIndex !== piece.pieceIndex); image.setAttr('pieceIndex', piece.pieceIndex); image.setAttr('inTray', true); image.name(`puzzle-piece piece-${piece.pieceIndex}`); trayLayer!.add(image)
   })
 }
 function createTrayThumbnail(piece: PuzzlePiece) {
+  const cached = thumbnails.get(piece.pieceIndex); if (cached) return cached
   const size = 72, canvas = document.createElement('canvas')
   canvas.width = size; canvas.height = size
   const context = canvas.getContext('2d')
   if (!context) return canvas
-  const geometry = visualGeometry(piece)
-  const values = (geometry.path.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
-  const xs = values.filter((_, index) => index % 2 === 0), ys = values.filter((_, index) => index % 2 === 1)
-  const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys)
+  const { path, bounds: { left, right, top, bottom } } = pieceVisual(piece)
   const scale = Math.min(50 / Math.max(1, right - left), 50 / Math.max(1, bottom - top))
   const crop = scenePieceImage ? imageCrop(scenePieceImage, boardWidth / boardHeight) : null
   context.save(); context.translate(size / 2, size / 2); context.scale(scale, scale); context.translate(-(left + right) / 2, -(top + bottom) / 2)
-  const path = new Path2D(geometry.path); context.clip(path)
+  context.clip(path)
   if (scenePieceImage && crop) context.drawImage(scenePieceImage, crop.x, crop.y, crop.width, crop.height, 0, 0, boardWidth, boardHeight)
   else { context.fillStyle = '#87a18d'; context.fill(path) }
   context.restore(); context.save(); context.translate(size / 2, size / 2); context.scale(scale, scale); context.translate(-(left + right) / 2, -(top + bottom) / 2)
-  context.strokeStyle = '#fffdf5'; context.lineWidth = 2 / scale; context.lineJoin = 'round'; context.stroke(new Path2D(geometry.path)); context.restore()
+  context.strokeStyle = '#fffdf5'; context.lineWidth = 2 / scale; context.lineJoin = 'round'; context.stroke(path); context.restore()
+  thumbnails.set(piece.pieceIndex, canvas)
   return canvas
 }
+function pieceVisual(piece: PuzzlePiece) {
+  let visual = visuals.get(piece.pieceIndex)
+  if (!visual) {
+    const geometry = visualGeometry(piece)
+    const numbers = (geometry.path.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
+    const xs = numbers.filter((_, index) => index % 2 === 0), ys = numbers.filter((_, index) => index % 2 === 1)
+    visual = { geometry, path: new Path2D(geometry.path), bounds: { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) } }
+    visuals.set(piece.pieceIndex, visual)
+  }
+  return visual
+}
 function createPieceShape(piece: PuzzlePiece, scale: number) {
-  const geometry = visualGeometry(piece)
-  const path = new Path2D(geometry.path), crop = scenePieceImage ? imageCrop(scenePieceImage, boardWidth / boardHeight) : null
-  const numbers = (geometry.path.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number)
-  const xs = numbers.filter((_, index) => index % 2 === 0), ys = numbers.filter((_, index) => index % 2 === 1)
-  const bounds = { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
-  return new Konva.Shape({
-    x: 0, y: 0, width: boardWidth, height: boardHeight, scaleX: scale, scaleY: scale,
-    fill: '#fff', stroke: piece.isPlaced ? '#355d48' : '#fffdf5', strokeWidth: piece.isPlaced ? 1.25 : 1.8,
-    shadowColor: '#17291f', shadowBlur: 8, shadowOpacity: .28, shadowOffset: { x: 0, y: 3 },
-    sceneFunc(context, shape) {
+  const { geometry, path, bounds } = pieceVisual(piece)
+  const crop = scenePieceImage ? imageCrop(scenePieceImage, boardWidth / boardHeight) : null
+  const shape = new Konva.Shape({
+    x: 0, y: 0, scaleX: scale, scaleY: scale, listening: !piece.isPlaced,
+    fill: '#fff', perfectDrawEnabled: false, shadowForStrokeEnabled: false,
+    sceneFunc(context) {
       const raw = context._context
       raw.save(); raw.translate(-geometry.originX, -geometry.originY); raw.clip(path)
-      // The canvas is already translated to piece-local coordinates above.
-      // Draw the source image at the board origin here; subtracting the piece
-      // origin again shifts its photo away from the clipping path.
       if (scenePieceImage && crop) raw.drawImage(scenePieceImage, crop.x, crop.y, crop.width, crop.height, 0, 0, boardWidth, boardHeight)
       else { raw.fillStyle = '#87a18d'; raw.fill(path) }
       raw.restore(); raw.save(); raw.translate(-geometry.originX, -geometry.originY)
@@ -238,7 +290,12 @@ function createPieceShape(piece: PuzzlePiece, scale: number) {
       context.fillStrokeShape(shape)
     },
     name: `puzzle-piece piece-${piece.pieceIndex}`,
+    pieceIndex: piece.pieceIndex, placed: piece.isPlaced,
   })
+  // Rasterize only the piece's bounds once, not the full board on every frame.
+  shape.cache({ x: bounds.left - geometry.originX - 2, y: bounds.top - geometry.originY - 2,
+    width: bounds.right - bounds.left + 4, height: bounds.bottom - bounds.top + 4, pixelRatio: 2 })
+  return shape
 }
 function visualGeometry(piece: PuzzlePiece): LibraryPieceGeometry {
   return props.snapshot.geometry === 'ClassicJigsaw' ? libraryPieceGeometry.get(piece.imageSlot) ?? piece : piece
@@ -249,31 +306,31 @@ function imageCrop(image: { width: number; height: number }, aspect: number) {
   const height = image.width / aspect; return { x: 0, y: (image.height - height) / 2, width: image.width, height }
 }
 function applyRemoteDrags() {
-  if (!stage || !dragLayer) return
+  if (!stage || !dragLayer || !scenePieceImage) return
   const remoteIds = new Set(Object.keys(props.remoteDrags).map(Number))
-  for (const removedId of lastRemoteIds) {
-    if (remoteIds.has(removedId)) continue
-    if (activeDrag?.pieceIndex === removedId) continue
-    stage.findOne<Konva.Shape>(`.piece-${removedId}`)?.destroy()
-    draw()
-    return
-  }
+  if ([...lastRemoteIds].some(id => !remoteIds.has(id))) syncPieces()
+  lastRemoteIds = remoteIds
   for (const [pieceId, drag] of Object.entries(props.remoteDrags)) {
     const id = Number(pieceId), piece = props.snapshot.pieces.find(item => item.pieceIndex === id)
-    if (!piece || activeDrag?.pieceIndex === id) continue
-    let shape = stage.findOne<Konva.Shape>(`.piece-${id}`)
-    if (!shape) shape = createPieceShape(piece, 1).setAttr('pieceIndex', id) as Konva.Shape
+    if (!piece || activeDrag?.pieceIndex === id || pendingDrop?.pieceIndex === id) continue
+    let shape = pieceNodes.get(id)
+    if (!shape) { shape = createPieceShape(piece, 1); pieceNodes.set(id, shape) }
     if (shape.getLayer() !== dragLayer) shape.moveTo(dragLayer)
     shape.scale({ x: viewScale, y: viewScale })
     shape.position({ x: offsetX + drag.x * viewScale, y: offsetY + drag.y * viewScale })
-    shape.name(`puzzle-piece piece-${id} remote-drag`)
   }
-  lastRemoteIds = remoteIds
-  stage.batchDraw()
+  // Hide the original tray icon while either player holds its piece.
+  for (const node of trayLayer?.getChildren() ?? []) {
+    const id = node.getAttr('pieceIndex')
+    if (typeof id === 'number') node.visible(!props.remoteDrags[id] && activeDrag?.pieceIndex !== id && pendingDrop?.pieceIndex !== id)
+  }
+  // Konva schedules only layers whose nodes changed. Never invalidate the stage
+  // for a drag: that redraws every static piece and the board's guide paths.
 }
+
 function screenToWorld(point: { x: number; y: number }) { return { x: (point.x - offsetX) / viewScale, y: (point.y - offsetY) / viewScale } }
 function onPointerDown(event: Konva.KonvaEventObject<PointerEvent>) {
-  if (!stage || !dragLayer || activeDrag || !scenePieceImage) return
+  if (!stage || !dragLayer || activeDrag || pendingDrop || !scenePieceImage) return
   const pointerId = event.evt.pointerId, pointer = stage.getPointerPosition()
   if (!pointer) return
   const target = event.evt.target as Element & { setPointerCapture?: (pointerId: number) => void }
@@ -293,8 +350,9 @@ function onPointerDown(event: Konva.KonvaEventObject<PointerEvent>) {
   const liftOffsetY = event.evt.pointerType === 'touch' ? 52 : 0
   const liftedPosition = { x: absolute.x, y: absolute.y - liftOffsetY }
   if (isInTray) {
-    node.destroy()
+    node.hide()
     node = createPieceShape(piece, 1)
+    pieceNodes.set(pieceIndex, node)
     node.setAttr('pieceIndex', pieceIndex)
     dragLayer.add(node)
     node.position(liftedPosition)
@@ -302,14 +360,29 @@ function onPointerDown(event: Konva.KonvaEventObject<PointerEvent>) {
     node.moveTo(dragLayer); node.position(liftedPosition)
   }
   node.scale({ x: viewScale, y: viewScale })
-  node.name(`puzzle-piece remote-drag piece-${pieceIndex}`)
+  pieceLayer?.listening(false); trayLayer?.listening(false); dragLayer.listening(false)
   const beginPromise = props.beginDrag(pieceIndex)
   const world = screenToWorld(liftedPosition)
   activeDrag = { pieceIndex, pointerId, beginPromise, node, offsetX, offsetY, liftOffsetY, lastUpdateAt: 0,
     latest: { x: world.x, y: world.y, isOnBoard: isInBoard(world.x, world.y) } }
-  void beginPromise.then(operationId => { if (activeDrag?.pieceIndex === pieceIndex) activeDrag.operationId = operationId })
-    .catch(() => { activeDrag?.node.destroy(); activeDrag = undefined; draw() })
-  if (isInTray) stage.batchDraw()
+  const started = activeDrag
+  void beginPromise.then(operationId => {
+    if (activeDrag !== started) return
+    started.operationId = operationId; started.lastUpdateAt = performance.now()
+    props.updateDrag(pieceIndex, operationId, started.latest.x, started.latest.y, started.latest.isOnBoard)
+  }).catch(() => {
+    if (activeDrag !== started) return
+    activeDrag = undefined; pieceLayer?.listening(true); trayLayer?.listening(true); dragLayer?.listening(true); draw()
+    emit('error', props.moveRejectedLabel)
+  })
+}
+function keepDragAlive() {
+  // The server's drag lease is ten seconds. Keep a stationary hold alive without
+  // adding render work or sending movement at the browser's pointer frequency.
+  const drag = activeDrag, now = performance.now()
+  if (!drag?.operationId || now - drag.lastUpdateAt < 2000) return
+  drag.lastUpdateAt = now
+  props.updateDrag(drag.pieceIndex, drag.operationId, drag.latest.x, drag.latest.y, drag.latest.isOnBoard)
 }
 function isInBoard(x: number, y: number) {
   return x >= boardX && x <= boardX + boardWidth && y >= boardY && y <= boardY + boardHeight
@@ -327,18 +400,25 @@ function onPointerMove(event: Konva.KonvaEventObject<PointerEvent>) {
     activeDrag.lastUpdateAt = now
     props.updateDrag(activeDrag.pieceIndex, activeDrag.operationId, world.x, world.y, isOnBoard)
   }
-  stage.batchDraw()
+  dragLayer?.batchDraw()
+}
+function onLostPointerCapture(event: PointerEvent) {
+  if (stage && activeDrag?.pointerId === event.pointerId) void onPointerUp({ evt: event } as Konva.KonvaEventObject<PointerEvent>)
 }
 async function onPointerUp(event: Konva.KonvaEventObject<PointerEvent>) {
   const pointerId = event.evt.pointerId
   if (activeDrag && activeDrag.pointerId !== pointerId) return
   if (!activeDrag) return
-  const drag = activeDrag; activeDrag = undefined
+  // Include the release coordinate even when the browser coalesces the final move.
+  if (event.evt.type === 'pointerup') onPointerMove(event)
+  const drag = activeDrag; activeDrag = undefined; pendingDrop = drag
+  pieceLayer?.listening(true); trayLayer?.listening(true); dragLayer?.listening(true)
   try {
     const operationId = drag.operationId ?? await drag.beginPromise
+    if (pendingDrop !== drag) return
     await props.endDrag(drag.pieceIndex, operationId, drag.latest.x, drag.latest.y, drag.latest.isOnBoard)
-  } catch (error) { emit('error', error instanceof Error ? error.message : 'Hamle kabul edilmedi.') }
-  finally { drag.node.destroy(); draw() }
+  } catch { emit('error', props.moveRejectedLabel) }
+  finally { if (pendingDrop === drag) { pendingDrop = undefined; draw() } }
 }
 </script>
 

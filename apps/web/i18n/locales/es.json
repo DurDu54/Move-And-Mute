@@ -268,6 +268,7 @@
     "reconnectingDescription": "Estamos intentando reconectarte. El tablero y la pieza elegida se conservan.",
     "syncingDescription": "Cargando los últimos movimientos de la sala. Podrás continuar cuando el tablero esté actualizado.",
     "retryButton": "Intentar de nuevo",
+    "moveRejected": "No se pudo mover la pieza. El tablero se ha actualizado; inténtalo de nuevo.",
     "syncingButton": "Actualizando tablero..."
   },
   "report": {

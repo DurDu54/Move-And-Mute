@@ -268,6 +268,7 @@
     "reconnectingDescription": "Odaya yeniden bağlanmayı deniyoruz. Tahtan ve seçili parçan korunuyor.",
     "syncingDescription": "Odada yapılan son hamleler alınıyor. Tahta güncel olduğunda yerleştirme açılacak.",
     "retryButton": "Şimdi yeniden dene",
+    "moveRejected": "Parça taşınamadı. Tahta güncellendi; yeniden dene.",
     "syncingButton": "Tahta güncelleniyor..."
   },
   "report": {
